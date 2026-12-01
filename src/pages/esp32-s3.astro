@@ -655,7 +655,9 @@ import '../styles/global.css';
         btnPrev: '→ السابق',
         btnNext: 'التالي ←',
         btnReset: 'تصفير الكاميرا',
-        downloadSuccess: 'تم تحميل الحزمة!'
+        downloadSuccess: 'تم تحميل الحزمة!',
+        downloadPreparing: 'جارٍ تجهيز الحزمة...',
+        downloadError: 'تعذر تجهيز الحزمة'
       },
       en: {
         dir: 'ltr',
@@ -675,7 +677,9 @@ import '../styles/global.css';
         btnPrev: '← Previous',
         btnNext: 'Next →',
         btnReset: 'Reset View',
-        downloadSuccess: 'Kit Downloaded!'
+        downloadSuccess: 'Kit Downloaded!',
+        downloadPreparing: 'Preparing kit...',
+        downloadError: 'Could not prepare kit'
       },
       tr: {
         dir: 'ltr',
@@ -695,7 +699,9 @@ import '../styles/global.css';
         btnPrev: '← Önceki',
         btnNext: 'Sonraki →',
         btnReset: 'Kamerayı Sıfırla',
-        downloadSuccess: 'Paket İndirildi!'
+        downloadSuccess: 'Paket İndirildi!',
+        downloadPreparing: 'Paket hazırlanıyor...',
+        downloadError: 'Paket hazırlanamadı'
       }
     };
 
@@ -1544,31 +1550,53 @@ import '../styles/global.css';
     // =========================================================================
     // 10. OFFLINE COMPLETE KIT GENERATOR & DOWNLOADER
     // =========================================================================
-    function downloadOfflineKit() {
+    async function downloadOfflineKit() {
       const btn = document.getElementById('btn-download-kit');
       const labelSpan = document.getElementById('ui-download-text');
       const originalText = labelSpan.textContent;
+      btn.disabled = true;
+      labelSpan.textContent = uiStrings[currentLang].downloadPreparing;
 
-      // Build standalone offline HTML reference + complete pinout table + all code examples
-      const fullHtmlContent = document.documentElement.outerHTML;
-      const blob = new Blob(['<!DOCTYPE html>\n' + fullHtmlContent], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
+      try {
+        const offlineDocument = document.documentElement.cloneNode(true);
+        const stylesheetLinks = [...offlineDocument.querySelectorAll('link[rel="stylesheet"]')];
 
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'ESP32-S3-DevKitC-1-Interactive-Kit-HasanTechLab.html';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+        await Promise.all(stylesheetLinks.map(async link => {
+          const stylesheetUrl = new URL(link.href, window.location.href);
+          if (stylesheetUrl.origin !== window.location.origin) return;
 
-      // Visual feedback
-      labelSpan.textContent = uiStrings[currentLang].downloadSuccess;
-      btn.classList.add('bg-emerald-400');
-      setTimeout(() => {
-        labelSpan.textContent = originalText;
-        btn.classList.remove('bg-emerald-400');
-      }, 2200);
+          const response = await fetch(stylesheetUrl);
+          if (!response.ok) {
+            throw new Error(`Could not load stylesheet (${response.status}): ${stylesheetUrl.href}`);
+          }
+
+          const style = document.createElement('style');
+          style.textContent = await response.text();
+          link.replaceWith(style);
+        }));
+
+        const blob = new Blob(['<!DOCTYPE html>\n' + offlineDocument.outerHTML], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const downloadLink = document.createElement('a');
+        downloadLink.href = url;
+        downloadLink.download = 'ESP32-S3-DevKitC-1-Interactive-Kit-HasanTechLab.html';
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        downloadLink.remove();
+        URL.revokeObjectURL(url);
+
+        labelSpan.textContent = uiStrings[currentLang].downloadSuccess;
+        btn.classList.add('bg-emerald-400');
+      } catch (error) {
+        console.error('Failed to create the offline ESP32-S3 kit.', error);
+        labelSpan.textContent = uiStrings[currentLang].downloadError;
+      } finally {
+        btn.disabled = false;
+        setTimeout(() => {
+          labelSpan.textContent = originalText;
+          btn.classList.remove('bg-emerald-400');
+        }, 2200);
+      }
     }
 
     // =========================================================================
