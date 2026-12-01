@@ -1,0 +1,1602 @@
+---
+import '../styles/global.css';
+---
+
+<!DOCTYPE html>
+<html lang="tr" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32-S3 DevKitC-1 — Interactive Hardware Explorer | Hasan TechLab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-deep: #090d16;
+      --bg-panel: #101626;
+      --border-subtle: #1e293b;
+      --accent-teal: #14b8a6;
+      --accent-cyan: #2dd4bf;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-deep);
+      color: #f8fafc;
+      font-family: 'Cairo', 'Inter', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Engineering Grid Background */
+    .blueprint-grid {
+      background-color: #090d16;
+      background-image:
+        radial-gradient(circle at 50% 45%, rgba(20, 184, 166, 0.08) 0%, transparent 60%),
+        linear-gradient(to right, rgba(30, 41, 59, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.35) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+    }
+
+    /* Cinematic Camera Stage */
+    #camera-stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #camera-stage:active {
+      cursor: grabbing;
+    }
+
+    #board-transform-wrapper {
+      transform-origin: center center;
+      transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #board-transform-wrapper.is-dragging {
+      transition: none !important;
+    }
+
+    /* Hotspot Pulse Animation */
+    @keyframes pulseRing {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.9;
+      }
+      70% {
+        transform: scale(1.95);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1.95);
+        opacity: 0;
+      }
+    }
+
+    .hotspot-group {
+      cursor: pointer;
+      transition: opacity 0.25s ease;
+    }
+
+    .hotspot-group.dimmed {
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    .hotspot-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 2.2s infinite cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hotspot-group:hover .hotspot-core,
+    .hotspot-group.active .hotspot-core {
+      stroke: #ffffff;
+      stroke-width: 2.5px;
+      filter: drop-shadow(0 0 8px currentColor);
+    }
+
+    /* Target Reticle on Active Pin */
+    @keyframes spinReticle {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .reticle-spin {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spinReticle 8s linear infinite;
+    }
+
+    /* Glassmorphic Inspector Drawer */
+    .inspector-drawer {
+      background: rgba(16, 22, 38, 0.96);
+      backdrop-filter: blur(18px);
+      border: 1px solid #1e293b;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85), 0 0 35px rgba(20, 184, 166, 0.12);
+      transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease;
+    }
+
+    /* Frozen Blurred Backdrop Overlay when Inspector is Active */
+    #inspector-backdrop {
+      background: rgba(9, 13, 22, 0.58);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      transition: opacity 0.35s ease;
+    }
+
+    #camera-stage.is-frozen {
+      cursor: default !important;
+    }
+
+    /* Custom Scrollbar */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #14b8a6;
+    }
+
+    /* Pill Active State */
+    .filter-pill.active {
+      background-color: #14b8a6;
+      color: #090d16;
+      border-color: #2dd4bf;
+      font-weight: 700;
+      box-shadow: 0 0 16px rgba(20, 184, 166, 0.3);
+    }
+
+    .portfolio-nav {
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .portfolio-nav::-webkit-scrollbar {
+      display: none;
+    }
+
+    .portfolio-nav-link {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      border-radius: 9999px;
+      padding: 0.5rem 0.7rem;
+      color: #cbd5e1;
+      text-decoration: none;
+      transition: color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .portfolio-nav-link:hover {
+      color: #fff;
+    }
+
+    .portfolio-nav-link.active {
+      color: #fff;
+      background: #0d9488;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body class="blueprint-grid flex flex-col">
+
+  <!-- Shared portfolio navigation -->
+  <header class="sticky top-0 z-40 bg-[#090d16]/95 backdrop-blur-md border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
+      <a href="/#tab-home" class="flex items-center gap-2 text-white no-underline shrink-0">
+        <span class="w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-500/40 flex items-center justify-center text-teal-400 font-mono-code font-extrabold text-xs">HM</span>
+        <span class="text-sm font-bold" data-tr="Hasan Mahmud" data-en="Hasan Mahmud" data-ar="حسن محمود">Hasan Mahmud</span>
+      </a>
+
+      <nav class="portfolio-nav order-3 sm:order-none w-full sm:w-auto flex items-center gap-1 bg-[#111728] p-1 rounded-full border border-slate-800 text-[11px] sm:text-xs font-semibold custom-scroll" aria-label="Bölümler" data-aria-tr="Bölümler" data-aria-en="Sections" data-aria-ar="الأقسام">
+        <a href="/#tab-home" class="portfolio-nav-link" data-tr="Ana Sayfa" data-en="Home" data-ar="الرئيسية">Ana Sayfa</a>
+        <a href="/#tab-resume" class="portfolio-nav-link" data-tr="Özgeçmiş" data-en="Resume" data-ar="السيرة الذاتية">Özgeçmiş</a>
+        <a href="/#tab-projects" class="portfolio-nav-link" data-tr="Projeler" data-en="Projects" data-ar="المشاريع">Projeler</a>
+        <a href="/#tab-articles" class="portfolio-nav-link" data-tr="Makaleler" data-en="Articles" data-ar="المقالات">Makaleler</a>
+        <a href="/#tab-contact" class="portfolio-nav-link" data-tr="İletişim" data-en="Contact" data-ar="التواصل">İletişim</a>
+        <a href="/esp32-s3/" aria-current="page" class="portfolio-nav-link active" data-tr="Kartlar" data-en="Boards" data-ar="اللوحات">Kartlar</a>
+      </nav>
+
+      <div class="flex items-center border border-slate-800 rounded-xl p-1 bg-[#111728] text-xs font-mono-code font-bold shrink-0" role="group" aria-label="Language">
+        <button type="button" onclick="setLanguage('tr')" id="lang-tr" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer">TR</button>
+        <button type="button" onclick="setLanguage('en')" id="lang-en" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer">EN</button>
+        <button type="button" onclick="setLanguage('ar')" id="lang-ar" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer">AR</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="z-30 bg-[#101626]/90 backdrop-blur-md border-b border-slate-800 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+    <!-- Brand & Title -->
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/40 flex items-center justify-center text-teal-400 font-mono-code font-extrabold text-sm shadow-inner">
+        S3
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-mono-code text-[11px] font-bold tracking-wider uppercase text-teal-400">HASAN TECHLAB // HARDWARE EXPLORER</span>
+          <span class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono-code font-bold rounded bg-slate-900 border border-slate-700 text-slate-300">N16R8</span>
+        </div>
+        <h1 id="ui-header-title" class="text-sm sm:text-base font-extrabold text-white leading-tight">
+          مستكشف لوحة ESP32-S3 DevKitC-1 التفاعلي
+        </h1>
+      </div>
+    </div>
+
+    <!-- Download Full Kit -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Download Offline Kit Button -->
+      <button
+        type="button"
+        onclick="downloadOfflineKit()"
+        id="btn-download-kit"
+        class="bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs sm:text-sm px-3.5 sm:px-4 py-2 rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-teal-500/20 cursor-pointer"
+      >
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+        </svg>
+        <span id="ui-download-text">تحميل الحزمة الكاملة</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= CATEGORY FILTER BAR (TOP SUB-BAR) ================= -->
+  <nav class="z-20 bg-[#0d1220]/90 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 py-2 flex items-center justify-center overflow-x-auto custom-scroll">
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="filterHotspots('all')" data-filter="all" class="filter-pill active px-3 py-1 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:text-white whitespace-nowrap transition-all cursor-pointer">
+        <span data-lbl="filter_all">الكل (All)</span>
+      </button>
+      <button type="button" onclick="filterHotspots('power')" data-filter="power" class="filter-pill px-3 py-1 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+        <span data-lbl="filter_power">الطاقة (Power)</span>
+      </button>
+      <button type="button" onclick="filterHotspots('gpio')" data-filter="gpio" class="filter-pill px-3 py-1 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-teal-400"></span>
+        <span data-lbl="filter_gpio">GPIO / PWM</span>
+      </button>
+      <button type="button" onclick="filterHotspots('adc')" data-filter="adc" class="filter-pill px-3 py-1 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+        <span data-lbl="filter_adc">ADC / Touch</span>
+      </button>
+      <button type="button" onclick="filterHotspots('comm')" data-filter="comm" class="filter-pill px-3 py-1 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+        <span data-lbl="filter_comm">I2C / SPI / UART</span>
+      </button>
+      <button type="button" onclick="filterHotspots('warning')" data-filter="warning" class="filter-pill px-3 py-1 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span data-lbl="filter_warn">تحذيرات (Strapping/PSRAM)</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ================= MAIN INTERACTIVE STAGE ================= -->
+  <main class="relative flex-1 min-h-0 w-full overflow-hidden flex">
+
+    <!-- Floating Instruction Hint (Top Center) -->
+    <div id="floating-hint" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 bg-[#101626]/85 backdrop-blur-md border border-slate-800 px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs text-slate-300 flex items-center gap-2 shadow-lg whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>
+      <span id="ui-hint-text">اضغط على أي دائرة ملونة على الكرت للتقريب السينمائي وعرض الأكواد والملاحظات</span>
+    </div>
+
+    <!-- Interactive Camera Viewport -->
+    <div id="camera-stage">
+      <div id="board-transform-wrapper">
+        <!-- HIGH-PRECISION SVG VECTOR OF ESP32-S3-DevKitC-1 (N16R8) -->
+        <svg id="esp32-board-svg" viewBox="0 0 540 880" class="w-[320px] sm:w-[390px] md:w-[430px] h-auto drop-shadow-[0_30px_50px_rgba(0,0,0,0.85)]" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="pcb-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#1b2730" />
+              <stop offset="55%" stop-color="#101720" />
+              <stop offset="100%" stop-color="#202b35" />
+            </linearGradient>
+            <linearGradient id="gold-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fef3c7" />
+              <stop offset="45%" stop-color="#d6a64b" />
+              <stop offset="100%" stop-color="#8f6426" />
+            </linearGradient>
+            <linearGradient id="shield-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#cbd5e1" />
+              <stop offset="45%" stop-color="#8b96a5" />
+              <stop offset="100%" stop-color="#64748b" />
+            </linearGradient>
+            <linearGradient id="usb-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#e2e8f0" />
+              <stop offset="50%" stop-color="#64748b" />
+              <stop offset="100%" stop-color="#cbd5e1" />
+            </linearGradient>
+            <!-- RGB Glow -->
+            <radialGradient id="rgb-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.95" />
+              <stop offset="50%" stop-color="#14b8a6" stop-opacity="0.4" />
+              <stop offset="100%" stop-color="#14b8a6" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- PCB SUBSTRATE BODY -->
+          <rect x="85" y="40" width="370" height="790" rx="18" fill="url(#pcb-grad)" stroke="#293245" stroke-width="2.5" />
+          <!-- Subtle Copper Traces Pattern -->
+          <g stroke="#1c2433" stroke-width="1.5" fill="none" opacity="0.75">
+            <path d="M135 280 L190 280 L210 300 L210 470" />
+            <path d="M135 312 L180 312 L200 332 L200 490" />
+            <path d="M135 344 L175 344 L190 359 L190 520" />
+            <path d="M405 280 L350 280 L330 300 L330 470" />
+            <path d="M405 312 L360 312 L340 332 L340 490" />
+            <path d="M405 376 L355 376 L335 396 L335 580" />
+            <path d="M230 620 L230 760 L200 790" />
+            <path d="M310 620 L310 760 L340 790" />
+          </g>
+
+          <!-- 4 CORNER MOUNTING HOLES (GOLD PLATED) -->
+          <g>
+            <circle cx="110" cy="66" r="13" fill="url(#gold-grad)" />
+            <circle cx="110" cy="66" r="7" fill="#090d16" />
+            <circle cx="430" cy="66" r="13" fill="url(#gold-grad)" />
+            <circle cx="430" cy="66" r="7" fill="#090d16" />
+            <circle cx="110" cy="804" r="13" fill="url(#gold-grad)" />
+            <circle cx="110" cy="804" r="7" fill="#090d16" />
+            <circle cx="430" cy="804" r="13" fill="url(#gold-grad)" />
+            <circle cx="430" cy="804" r="7" fill="#090d16" />
+          </g>
+
+          <!-- ================= ESP32-S3-WROOM-1 MODULE (TOP CENTER) ================= -->
+          <g id="component-wroom">
+            <!-- Module Base Substrate -->
+            <rect x="155" y="18" width="230" height="295" rx="6" fill="#131720" stroke="#334155" stroke-width="1.5" />
+            <!-- PCB Keepout Antenna Area (Top) -->
+            <rect x="158" y="21" width="224" height="68" rx="4" fill="#1e2430" />
+            <!-- Meandered PCB Trace Antenna -->
+            <path d="M175 75 L175 35 L200 35 L200 65 L225 65 L225 35 L250 35 L250 65 L275 65 L275 35 L300 35 L300 65 L325 65 L325 35 L355 35 L355 72"
+                  fill="none" stroke="#eab308" stroke-width="4" stroke-linecap="square" />
+            <!-- Metallic RF Shield Can -->
+            <rect x="163" y="94" width="214" height="210" rx="5" fill="url(#shield-grad)" stroke="#cbd5e1" stroke-width="1.2" />
+            <!-- Laser Etched Markings on Shield -->
+            <g fill="#1e293b" font-family="'JetBrains Mono', monospace" text-anchor="middle">
+              <!-- Espressif Logo Emblem -->
+              <circle cx="270" cy="135" r="14" fill="none" stroke="#1e293b" stroke-width="2" />
+              <path d="M262 138 Q270 125 278 138" fill="none" stroke="#1e293b" stroke-width="2" />
+              <text x="270" y="168" font-size="13" font-weight="800" letter-spacing="1">ESP32-S3-WROOM-1</text>
+              <text x="270" y="186" font-size="10.5" font-weight="700">MODEL: N16R8 (16MB/8MB)</text>
+              <text x="270" y="203" font-size="9.5" font-weight="600">FCC ID: 2AC7Z-ESP32S3WROOM1</text>
+              <text x="270" y="220" font-size="9" font-weight="600">2.4GHz Wi-Fi + BLE 5.0</text>
+              <!-- QR Matrix Mock -->
+              <rect x="254" y="234" width="32" height="32" fill="none" stroke="#1e293b" stroke-width="1.5" />
+              <rect x="258" y="238" width="9" height="9" fill="#1e293b" />
+              <rect x="273" y="238" width="9" height="9" fill="#1e293b" />
+              <rect x="258" y="253" width="9" height="9" fill="#1e293b" />
+              <rect x="271" y="251" width="5" height="5" fill="#1e293b" />
+            </g>
+            <!-- Castellated Gold Pins around WROOM -->
+            <g fill="url(#gold-grad)">
+              <rect x="152" y="110" width="6" height="5" rx="1" />
+              <rect x="152" y="124" width="6" height="5" rx="1" />
+              <rect x="152" y="138" width="6" height="5" rx="1" />
+              <rect x="152" y="152" width="6" height="5" rx="1" />
+              <rect x="152" y="166" width="6" height="5" rx="1" />
+              <rect x="152" y="180" width="6" height="5" rx="1" />
+              <rect x="152" y="194" width="6" height="5" rx="1" />
+              <rect x="152" y="208" width="6" height="5" rx="1" />
+              <rect x="152" y="222" width="6" height="5" rx="1" />
+              <rect x="152" y="236" width="6" height="5" rx="1" />
+              <rect x="152" y="250" width="6" height="5" rx="1" />
+              <rect x="152" y="264" width="6" height="5" rx="1" />
+
+              <rect x="382" y="110" width="6" height="5" rx="1" />
+              <rect x="382" y="124" width="6" height="5" rx="1" />
+              <rect x="382" y="138" width="6" height="5" rx="1" />
+              <rect x="382" y="152" width="6" height="5" rx="1" />
+              <rect x="382" y="166" width="6" height="5" rx="1" />
+              <rect x="382" y="180" width="6" height="5" rx="1" />
+              <rect x="382" y="194" width="6" height="5" rx="1" />
+              <rect x="382" y="208" width="6" height="5" rx="1" />
+              <rect x="382" y="222" width="6" height="5" rx="1" />
+              <rect x="382" y="236" width="6" height="5" rx="1" />
+              <rect x="382" y="250" width="6" height="5" rx="1" />
+              <rect x="382" y="264" width="6" height="5" rx="1" />
+            </g>
+          </g>
+
+          <!-- ================= ONBOARD SMD COMPONENTS ================= -->
+          <!-- RGB WS2812 LED (GPIO48) -->
+          <g id="component-rgb">
+            <circle cx="270" cy="365" r="26" fill="url(#rgb-glow)" />
+            <rect x="260" y="355" width="20" height="20" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+            <circle cx="270" cy="365" r="6" fill="#2dd4bf" />
+            <text x="270" y="395" fill="#94a3b8" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="700" text-anchor="middle">RGB (IO48)</text>
+          </g>
+
+          <!-- ON Power LED -->
+          <g id="component-pwr-led">
+            <circle cx="215" cy="365" r="9" fill="#f43f5e" fill-opacity="0.28" />
+            <rect x="210" y="361" width="10" height="8" rx="1.5" fill="#fb7185" stroke="#94a3b8" stroke-width="1" />
+            <text x="215" y="381" fill="#94a3b8" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="700" text-anchor="middle">PWR</text>
+          </g>
+
+          <!-- 3.3V LDO Voltage Regulator (AMS1117-3.3) -->
+          <g id="component-ldo">
+            <rect x="248" y="425" width="44" height="26" rx="2" fill="#1e293b" stroke="#64748b" stroke-width="1.2" />
+            <rect x="256" y="419" width="28" height="6" fill="#cbd5e1" />
+            <rect x="253" y="451" width="6" height="7" fill="#cbd5e1" />
+            <rect x="267" y="451" width="6" height="7" fill="#cbd5e1" />
+            <rect x="281" y="451" width="6" height="7" fill="#cbd5e1" />
+            <text x="270" y="441" fill="#e2e8f0" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="700" text-anchor="middle">AMS1117 3.3</text>
+          </g>
+
+          <!-- USB-to-UART Bridge Chip (CP2102N / CH343) -->
+          <g id="component-uart-bridge">
+            <rect x="247" y="505" width="46" height="46" rx="3" fill="#181e29" stroke="#475569" stroke-width="1.5" />
+            <circle cx="255" cy="513" r="2.2" fill="#94a3b8" />
+            <text x="270" y="531" fill="#cbd5e1" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="700" text-anchor="middle">UART</text>
+            <text x="270" y="541" fill="#64748b" font-family="'JetBrains Mono', monospace" font-size="7" text-anchor="middle">BRIDGE</text>
+          </g>
+
+          <!-- Tactile Push Buttons: BOOT (Left) & RST (Right) -->
+          <g id="component-buttons">
+            <!-- BOOT Button -->
+            <rect x="178" y="660" width="38" height="38" rx="5" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5" />
+            <circle cx="197" cy="679" r="11" fill="#1e293b" />
+            <text x="197" y="711" fill="#cbd5e1" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="800" text-anchor="middle">BOOT</text>
+
+            <!-- RST Button -->
+            <rect x="324" y="660" width="38" height="38" rx="5" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5" />
+            <circle cx="343" cy="679" r="11" fill="#1e293b" />
+            <text x="343" y="711" fill="#cbd5e1" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="800" text-anchor="middle">RST</text>
+          </g>
+
+          <!-- Silkscreen Board Branding -->
+          <g fill="#64748b" font-family="'JetBrains Mono', monospace" text-anchor="middle">
+            <text x="270" y="605" font-size="11" font-weight="800" letter-spacing="1.5" fill="#94a3b8">ESP32-S3-DevKitC-1</text>
+            <text x="270" y="620" font-size="8.5" fill="#14b8a6">HASAN TECHLAB EDITION</text>
+          </g>
+
+          <!-- ================= DUAL USB-C PORTS (BOTTOM) ================= -->
+          <!-- Left USB-C: Native USB OTG (GPIO19/20) -->
+          <g id="component-usb-otg">
+            <rect x="165" y="768" width="66" height="76" rx="8" fill="url(#usb-grad)" stroke="#334155" stroke-width="2" />
+            <rect x="176" y="832" width="44" height="10" rx="4" fill="#090d16" />
+            <text x="198" y="758" fill="#cbd5e1" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="800" text-anchor="middle">USB</text>
+          </g>
+
+          <!-- Right USB-C: USB-to-UART (Programming/Debug) -->
+          <g id="component-usb-uart">
+            <rect x="309" y="768" width="66" height="76" rx="8" fill="url(#usb-grad)" stroke="#334155" stroke-width="2" />
+            <rect x="320" y="832" width="44" height="10" rx="4" fill="#090d16" />
+            <text x="342" y="758" fill="#cbd5e1" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="800" text-anchor="middle">UART</text>
+          </g>
+
+          <!-- ================= 44 HEADER PINS (22 LEFT + 22 RIGHT) ================= -->
+          <!-- Generated dynamically via JS for crystal-clear precision & silkscreen labels -->
+          <g id="pcb-header-pins"></g>
+
+          <!-- ================= INTERACTIVE PULSING HOTSPOTS LAYER ================= -->
+          <g id="hotspots-layer"></g>
+
+          <!-- ================= ACTIVE TARGET RETICLE ================= -->
+          <g id="active-reticle" visibility="hidden" pointer-events="none">
+            <circle cx="0" cy="0" r="22" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="6 4" class="reticle-spin" />
+            <circle cx="0" cy="0" r="14" fill="none" stroke="#ffffff" stroke-width="1.2" opacity="0.85" />
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- ================= CAMERA FLOATING HUD CONTROLS (BOTTOM LEFT) ================= -->
+    <div id="camera-hud" class="z-10 absolute bottom-4 left-3 sm:left-5 flex flex-col gap-2 bg-[#101626]/90 backdrop-blur-md border border-slate-800 p-1.5 rounded-2xl shadow-xl transition-opacity duration-300">
+      <button type="button" onclick="zoomCamera(0.28)" title="Zoom In (+)" class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-teal-500 hover:text-slate-950 text-slate-200 flex items-center justify-center font-mono-code font-bold text-lg transition-colors cursor-pointer">+</button>
+      <button type="button" onclick="zoomCamera(-0.28)" title="Zoom Out (-)" class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-teal-500 hover:text-slate-950 text-slate-200 flex items-center justify-center font-mono-code font-bold text-lg transition-colors cursor-pointer">−</button>
+      <div class="h-px bg-slate-800 mx-1"></div>
+      <button type="button" onclick="rotateCamera(-90)" title="Rotate -90°" class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-teal-500 hover:text-slate-950 text-slate-200 flex items-center justify-center transition-colors cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+      </button>
+      <button type="button" onclick="rotateCamera(90)" title="Rotate +90°" class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-teal-500 hover:text-slate-950 text-slate-200 flex items-center justify-center transition-colors cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6"/></svg>
+      </button>
+      <div class="h-px bg-slate-800 mx-1"></div>
+      <button type="button" onclick="resetCamera()" id="btn-reset-cam" title="Reset View (Esc)" class="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/40 hover:bg-teal-500 hover:text-slate-950 text-teal-400 flex items-center justify-center transition-colors cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+      </button>
+    </div>
+
+    <!-- ================= FROZEN BLURRED BACKDROP OVERLAY ================= -->
+    <div
+      id="inspector-backdrop"
+      onclick="closeInspectorAndReset()"
+      class="fixed inset-0 z-20 opacity-0 pointer-events-none cursor-pointer"
+      aria-hidden="true"
+    ></div>
+
+    <!-- ================= ENGINEERING INSPECTOR DRAWER ================= -->
+    <aside
+      id="inspector-drawer"
+      class="inspector-drawer z-30 fixed sm:absolute top-auto sm:top-3 bottom-0 sm:bottom-3 right-0 sm:right-3 left-0 sm:left-auto w-full sm:w-[440px] max-h-[80vh] sm:max-h-[calc(100vh-118px)] rounded-t-3xl sm:rounded-2xl flex flex-col translate-y-full sm:translate-y-0 sm:translate-x-[115%] opacity-0 pointer-events-none"
+      aria-label="Pin Engineering Inspector"
+    >
+      <!-- Drawer Header -->
+      <div class="p-4 sm:p-5 border-b border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span id="insp-badge" class="px-2 py-0.5 rounded-md text-[11px] font-mono-code font-bold uppercase bg-teal-500/15 text-teal-400 border border-teal-500/30">GPIO</span>
+            <span id="insp-header-pos" class="text-xs font-mono-code text-slate-400">Left Header • Pin 4</span>
+          </div>
+          <h2 id="insp-title" class="text-lg sm:text-xl font-extrabold text-white">GPIO4 — I2C SDA / ADC1_CH3</h2>
+        </div>
+
+        <button
+          type="button"
+          onclick="closeInspectorAndReset()"
+          class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-teal-500 hover:text-slate-950 text-slate-300 border border-slate-700/80 flex items-center justify-center font-bold text-xl transition-colors cursor-pointer shrink-0"
+          aria-label="Close Inspector"
+        >
+          &times;
+        </button>
+      </div>
+
+      <!-- Drawer Scrollable Content -->
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-5 flex-1">
+        <!-- Peripheral Capabilities Pills -->
+        <div>
+          <div id="ui-lbl-peripherals" class="text-[11px] font-mono-code font-bold uppercase tracking-wider text-slate-400 mb-2">الوظائف المدعومة (Peripherals)</div>
+          <div id="insp-peripherals" class="flex flex-wrap gap-1.5 font-mono-code text-xs"></div>
+        </div>
+
+        <!-- Technical Description -->
+        <div class="bg-[#090d16] border border-slate-800/90 rounded-xl p-3.5">
+          <p id="insp-desc" class="text-sm text-slate-300 leading-relaxed"></p>
+        </div>
+
+        <!-- Engineering Warning / Gotcha Box -->
+        <div id="insp-warning-box" class="bg-amber-500/10 border border-amber-500/35 rounded-xl p-3.5 flex items-start gap-2.5">
+          <span class="text-amber-400 text-base mt-0.5">⚠️</span>
+          <div>
+            <div id="ui-lbl-warning" class="text-xs font-bold text-amber-300 mb-0.5">ملاحظة هندسية هامة</div>
+            <p id="insp-warning" class="text-xs text-amber-100/90 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Mini Hardware Wiring Diagram (Dynamic SVG) -->
+        <div>
+          <div id="ui-lbl-wiring" class="text-[11px] font-mono-code font-bold uppercase tracking-wider text-slate-400 mb-2">مخطط التوصيل العملي (3.3V Logic)</div>
+          <div id="insp-wiring-diagram" class="bg-[#090d16] border border-slate-800 rounded-xl p-3 flex items-center justify-center" dir="ltr">
+            <!-- SVG injected dynamically -->
+          </div>
+        </div>
+
+        <!-- Code Snippet Block (Arduino / ESP-IDF Toggle) -->
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span id="ui-lbl-code" class="text-[11px] font-mono-code font-bold uppercase tracking-wider text-slate-400">كود مثال جاهز للتشغيل</span>
+            <div class="flex items-center gap-1 bg-[#090d16] border border-slate-800 rounded-lg p-0.5 font-mono-code text-[11px]">
+              <button type="button" onclick="switchCodeFramework('arduino')" id="btn-fw-arduino" class="px-2 py-0.5 rounded bg-teal-500 text-slate-950 font-bold cursor-pointer">Arduino</button>
+              <button type="button" onclick="switchCodeFramework('espidf')" id="btn-fw-espidf" class="px-2 py-0.5 rounded text-slate-400 hover:text-white font-bold cursor-pointer">ESP-IDF</button>
+            </div>
+          </div>
+
+          <div class="relative bg-[#090d16] border border-slate-800 rounded-xl overflow-hidden" dir="ltr">
+            <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900/90 border-b border-slate-800">
+              <span id="code-filename" class="text-[11px] font-mono-code text-teal-400">main.cpp</span>
+              <button
+                type="button"
+                onclick="copyCurrentCode(this)"
+                class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-teal-500 hover:text-slate-950 text-slate-200 font-mono-code text-[11px] font-bold transition-colors cursor-pointer"
+              >
+                Copy Code
+              </button>
+            </div>
+            <pre class="p-3.5 text-xs font-mono-code text-slate-200 overflow-x-auto leading-relaxed"><code id="insp-code"></code></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Drawer Footer Navigation (Prev / Next Hotspot) -->
+      <div class="p-3 border-t border-slate-800 bg-[#090d16]/70 flex items-center justify-between gap-2 shrink-0 rounded-b-2xl">
+        <button type="button" onclick="stepHotspot(-1)" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition-colors cursor-pointer">
+          <span id="ui-btn-prev">← السابق</span>
+        </button>
+        <button type="button" onclick="closeInspectorAndReset()" class="px-3 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500 hover:text-slate-950 border border-teal-500/40 text-xs font-bold text-teal-400 transition-colors cursor-pointer">
+          <span id="ui-btn-reset">تصفير الكاميرا</span>
+        </button>
+        <button type="button" onclick="stepHotspot(1)" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition-colors cursor-pointer">
+          <span id="ui-btn-next">التالي →</span>
+        </button>
+      </div>
+    </aside>
+  </main>
+
+  <script is:inline>
+    // =========================================================================
+    // 1. UI TRANSLATIONS (TR / EN / AR)
+    // =========================================================================
+    const uiStrings = {
+      ar: {
+        dir: 'rtl',
+        headerTitle: 'مستكشف لوحة ESP32-S3 DevKitC-1 التفاعلي',
+        downloadText: 'تحميل الحزمة الكاملة',
+        hintText: 'اضغط على أي دائرة ملونة على الكرت للتقريب السينمائي وعرض الأكواد والملاحظات',
+        filter_all: 'الكل (All)',
+        filter_power: 'الطاقة (Power)',
+        filter_gpio: 'GPIO / PWM',
+        filter_adc: 'ADC / Touch',
+        filter_comm: 'I2C / SPI / UART',
+        filter_warn: 'تحذيرات (Strapping/PSRAM)',
+        lblPeripherals: 'الوظائف المدعومة (Peripherals)',
+        lblWarning: 'ملاحظة هندسية هامة',
+        lblWiring: 'مخطط التوصيل العملي (3.3V Logic)',
+        lblCode: 'كود مثال جاهز للتشغيل',
+        btnPrev: '→ السابق',
+        btnNext: 'التالي ←',
+        btnReset: 'تصفير الكاميرا',
+        downloadSuccess: 'تم تحميل الحزمة!'
+      },
+      en: {
+        dir: 'ltr',
+        headerTitle: 'ESP32-S3 DevKitC-1 Interactive Hardware Explorer',
+        downloadText: 'Download Full Kit',
+        hintText: 'Click any pulsing hotspot on the board for cinematic zoom, schematics & code',
+        filter_all: 'All Pins',
+        filter_power: 'Power',
+        filter_gpio: 'GPIO / PWM',
+        filter_adc: 'ADC / Touch',
+        filter_comm: 'I2C / SPI / UART',
+        filter_warn: 'Strapping / PSRAM',
+        lblPeripherals: 'Supported Peripherals',
+        lblWarning: 'Engineering Note & Gotcha',
+        lblWiring: 'Practical Wiring Schematic (3.3V Logic)',
+        lblCode: 'Ready-to-Run Code Example',
+        btnPrev: '← Previous',
+        btnNext: 'Next →',
+        btnReset: 'Reset View',
+        downloadSuccess: 'Kit Downloaded!'
+      },
+      tr: {
+        dir: 'ltr',
+        headerTitle: 'ESP32-S3 DevKitC-1 İnteraktif Donanım Rehberi',
+        downloadText: 'Tam Paketi İndir',
+        hintText: 'Sinematik yakınlaştırma, şema ve örnek kodlar için kart üzerindeki noktalara tıklayın',
+        filter_all: 'Tümü (All)',
+        filter_power: 'Güç (Power)',
+        filter_gpio: 'GPIO / PWM',
+        filter_adc: 'ADC / Touch',
+        filter_comm: 'I2C / SPI / UART',
+        filter_warn: 'Strapping / PSRAM',
+        lblPeripherals: 'Desteklenen Çevre Birimleri',
+        lblWarning: 'Kritik Mühendislik Notu',
+        lblWiring: 'Pratik Bağlantı Şeması (3.3V Lojik)',
+        lblCode: 'Çalışmaya Hazır Örnek Kod',
+        btnPrev: '← Önceki',
+        btnNext: 'Sonraki →',
+        btnReset: 'Kamerayı Sıfırla',
+        downloadSuccess: 'Paket İndirildi!'
+      }
+    };
+
+    // =========================================================================
+    // 2. COMPLETE 44-PIN HEADER DEFINITION (ESP32-S3-DevKitC-1)
+    // =========================================================================
+    const leftHeaderPins = [
+      { num: 1,  label: '3V3',   type: 'power' },
+      { num: 2,  label: '3V3',   type: 'power' },
+      { num: 3,  label: 'RST',   type: 'ctrl'  },
+      { num: 4,  label: 'GPIO4', type: 'comm'  },
+      { num: 5,  label: 'GPIO5', type: 'comm'  },
+      { num: 6,  label: 'GPIO6', type: 'adc'   },
+      { num: 7,  label: 'GPIO7', type: 'adc'   },
+      { num: 8,  label: 'GPIO15',type: 'gpio'  },
+      { num: 9,  label: 'GPIO16',type: 'gpio'  },
+      { num: 10, label: 'GPIO17',type: 'comm'  },
+      { num: 11, label: 'GPIO18',type: 'comm'  },
+      { num: 12, label: 'GPIO8', type: 'gpio'  },
+      { num: 13, label: 'GPIO3', type: 'warn'  },
+      { num: 14, label: 'GPIO46',type: 'warn'  },
+      { num: 15, label: 'GPIO9', type: 'adc'   },
+      { num: 16, label: 'GPIO10',type: 'comm'  },
+      { num: 17, label: 'GPIO11',type: 'comm'  },
+      { num: 18, label: 'GPIO12',type: 'comm'  },
+      { num: 19, label: 'GPIO13',type: 'comm'  },
+      { num: 20, label: 'GPIO14',type: 'gpio'  },
+      { num: 21, label: '5V',    type: 'power' },
+      { num: 22, label: 'GND',   type: 'gnd'   }
+    ];
+
+    const rightHeaderPins = [
+      { num: 1,  label: 'GND',    type: 'gnd'   },
+      { num: 2,  label: 'TX/43',  type: 'comm'  },
+      { num: 3,  label: 'RX/44',  type: 'comm'  },
+      { num: 4,  label: 'GPIO1',  type: 'adc'   },
+      { num: 5,  label: 'GPIO2',  type: 'adc'   },
+      { num: 6,  label: 'GPIO42', type: 'gpio'  },
+      { num: 7,  label: 'GPIO41', type: 'gpio'  },
+      { num: 8,  label: 'GPIO40', type: 'gpio'  },
+      { num: 9,  label: 'GPIO39', type: 'gpio'  },
+      { num: 10, label: 'GPIO38', type: 'gpio'  },
+      { num: 11, label: 'GPIO37', type: 'warn'  },
+      { num: 12, label: 'GPIO36', type: 'warn'  },
+      { num: 13, label: 'GPIO35', type: 'warn'  },
+      { num: 14, label: 'GPIO0',  type: 'warn'  },
+      { num: 15, label: 'GPIO45', type: 'warn'  },
+      { num: 16, label: 'GPIO48', type: 'gpio'  },
+      { num: 17, label: 'GPIO47', type: 'gpio'  },
+      { num: 18, label: 'GPIO21', type: 'gpio'  },
+      { num: 19, label: 'GPIO20', type: 'comm'  },
+      { num: 20, label: 'GPIO19', type: 'comm'  },
+      { num: 21, label: 'GND',    type: 'gnd'   },
+      { num: 22, label: 'GND',    type: 'gnd'   }
+    ];
+
+    // =========================================================================
+    // 3. INTERACTIVE HOTSPOTS DATABASE (TR / EN / AR + SCHEMATICS + CODE)
+    // =========================================================================
+    const hotspotsData = [
+      {
+        id: 'wroom_module',
+        x: 270, y: 185,
+        category: 'gpio',
+        color: '#2dd4bf',
+        badge: 'MCU CORE',
+        pos: 'Top Center • SoC Module',
+        peripherals: ['Xtensa LX7 Dual-Core 240MHz', '16MB Quad SPI Flash', '8MB Octal PSRAM', 'Wi-Fi 4 + BLE 5.0', 'AI Vector Instructions'],
+        title: {
+          ar: 'معالج ESP32-S3-WROOM-1 (N16R8)',
+          en: 'ESP32-S3-WROOM-1 (N16R8) Module',
+          tr: 'ESP32-S3-WROOM-1 (N16R8) Modülü'
+        },
+        desc: {
+          ar: 'قلب اللوحة: معالج ثنائي النواة Xtensa LX7 بتردد يصل إلى 240MHz مع تعليمات تسريع الذكاء الاصطناعي، ذاكرة Flash بسعة 16MB، وذاكرة PSRAM سريعة بسعة 8MB، وهوائي مدمج لتقنيتي Wi-Fi و Bluetooth 5 (LE).',
+          en: 'Core module featuring a dual-core Xtensa LX7 CPU up to 240MHz with vector AI instructions, 16MB Flash, 8MB Octal PSRAM, and onboard PCB antenna for Wi-Fi 802.11 b/g/n & BLE 5.0.',
+          tr: 'Kartın kalbi: 240MHz çift çekirdekli Xtensa LX7 işlemci, yapay zeka vektör komutları, 16MB Flash, 8MB Octal PSRAM ve dahili Wi-Fi + BLE 5.0 anteni barındırır.'
+        },
+        warning: {
+          ar: 'في إصدار N16R8، تستهلك ذاكرة Octal PSRAM الأطراف GPIO35 و GPIO36 و GPIO37 داخلياً؛ تجنب استخدامها لأغراض أخرى.',
+          en: 'On the N16R8 variant, Octal PSRAM occupies GPIO35, GPIO36, and GPIO37 internally; do not assign them to external peripherals.',
+          tr: 'N16R8 modelinde Octal PSRAM dahili olarak GPIO35, GPIO36 ve GPIO37 pinlerini kullanır; bu pinleri harici donanıma bağlamayın.'
+        },
+        wiringType: 'system',
+        code: {
+          arduino: `#include <Arduino.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  Serial.printf("Chip Model: %s\\n", ESP.getChipModel());\n  Serial.printf("CPU Freq: %d MHz\\n", getCpuFrequencyMhz());\n  Serial.printf("Flash Size: %d MB\\n", ESP.getFlashChipSize() / (1024 * 1024));\n  Serial.printf("PSRAM Size: %d MB\\n", ESP.getPsramSize() / (1024 * 1024));\n}\n\nvoid loop() {\n  delay(2000);\n}`,
+          espidf: `#include <stdio.h>\n#include "esp_chip_info.h"\n#include "esp_psram.h"\n\nvoid app_main(void) {\n    esp_chip_info_t info;\n    esp_chip_info(&info);\n    printf("ESP32-S3 Cores: %d | PSRAM: %d MB\\n",\n           info.cores, esp_psram_get_size() / (1024 * 1024));\n}`
+        }
+      },
+      {
+        id: 'pin_3v3',
+        x: 102, y: 235,
+        category: 'power',
+        color: '#f43f5e',
+        badge: 'POWER 3.3V',
+        pos: 'Left Header • Pin 1 & 2',
+        peripherals: ['3.3V Regulated Output', 'Max ~500mA (via LDO)', 'Logic Reference'],
+        title: {
+          ar: 'مخرج الطاقة المنظم 3.3V',
+          en: '3.3V Regulated Power Pin',
+          tr: '3.3V Regüleli Güç Çıkışı'
+        },
+        desc: {
+          ar: 'يوفر جهد 3.3 فولت منظم عبر منظم الجهد AMS1117-3.3 لتغذية الحساسات والشاشات والوحدات الخارجية منخفضة الاستهلاك.',
+          en: 'Provides regulated 3.3V output from the onboard AMS1117-3.3 LDO regulator to power external sensors, OLED displays, and low-power modules.',
+          tr: 'Dahili AMS1117-3.3 voltaj regülatörü üzerinden harici sensörler ve modüller için kararlı 3.3V besleme sağlar.'
+        },
+        warning: {
+          ar: 'لا تتجاوز سحب تيار 500mA من هذا الطرف، ولا تقم بتغذية اللوحة بجهد 5V عبر هذا الطرف أبداً وإلا سيتلف المعالج فوراً.',
+          en: 'Do not draw more than ~500mA total, and NEVER feed 5V into the 3V3 pin or the ESP32-S3 SoC will be permanently damaged.',
+          tr: 'Toplam 500mA akım sınırını aşmayın ve bu pine kesinlikle 5V uygulamayın; aksi halde işlemci kalıcı olarak yanar.'
+        },
+        wiringType: 'power',
+        code: {
+          arduino: `// 3.3V Power Rail Reference Check via Internal ADC\nvoid setup() {\n  Serial.begin(115200);\n  Serial.println("3.3V Rail Active - Logic Level: 3.3V");\n}\nvoid loop() {}`,
+          espidf: `// 3.3V Rail is hardware-regulated by AMS1117-3.3\n// Ensure all external logic signals match 3.3V.`
+        }
+      },
+      {
+        id: 'pin_i2c_sda',
+        x: 102, y: 313,
+        category: 'comm',
+        color: '#c084fc',
+        badge: 'I2C / ADC1',
+        pos: 'Left Header • Pin 4 (GPIO4)',
+        peripherals: ['GPIO4', 'I2C_SDA (Default)', 'ADC1_CH3', 'TOUCH4', 'RTC_GPIO4', 'PWM (LEDC)'],
+        title: {
+          ar: 'طرف GPIO4 — ناقل البيانات I2C SDA',
+          en: 'GPIO4 — Default I2C SDA & ADC1_CH3',
+          tr: 'GPIO4 — Varsayılan I2C SDA & ADC1_CH3'
+        },
+        desc: {
+          ar: 'طرف متعدد الوظائف وآمن تماماً للاستخدام العام. يُستخدم افتراضياً كخط بيانات I2C (SDA) كما يدعم القراءة التناظرية الدقيقة ADC1 واللمس السعوي.',
+          en: 'A clean, general-purpose pin safe during boot. Commonly used as the default I2C Data line (SDA), and supports 12-bit ADC1 and capacitive touch.',
+          tr: 'Önyükleme sırasında güvenli, çok amaçlı bir pindir. Varsayılan I2C veri hattı (SDA) olarak kullanılır ve ADC1 ile kapasitif dokunmayı destekler.'
+        },
+        warning: {
+          ar: 'تذكر إضافة مقاومات رفع (Pull-up 4.7kΩ) إلى 3.3V على خطوط I2C إذا لم تكن مدمجة في الحساس.',
+          en: 'Ensure 4.7kΩ pull-up resistors to 3.3V are present on SDA/SCL lines if your sensor module lacks onboard pull-ups.',
+          tr: 'Sensör modülünde dahili yoksa SDA/SCL hatlarına 3.3V seviyesinde 4.7kΩ pull-up direnci ekleyin.'
+        },
+        wiringType: 'i2c',
+        code: {
+          arduino: `#include <Wire.h>\n\n#define I2C_SDA 4\n#define I2C_SCL 5\n\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(I2C_SDA, I2C_SCL, 400000); // 400kHz Fast Mode\n  Serial.println("I2C Bus Initialized on GPIO4 (SDA) & GPIO5 (SCL)");\n}\n\nvoid loop() {\n  Wire.beginTransmission(0x3C); // Example OLED/Sensor address\n  if (Wire.endTransmission() == 0) {\n    Serial.println("I2C Device Found at 0x3C!");\n  }\n  delay(2000);\n}`,
+          espidf: `#include "driver/i2c.h"\n\nvoid init_i2c(void) {\n    i2c_config_t conf = {\n        .mode = I2C_MODE_MASTER,\n        .sda_io_num = 4,\n        .scl_io_num = 5,\n        .sda_pullup_en = GPIO_PULLUP_ENABLE,\n        .scl_pullup_en = GPIO_PULLUP_ENABLE,\n        .master.clk_speed = 400000,\n    };\n    i2c_param_config(I2C_NUM_0, &conf);\n    i2c_driver_install(I2C_NUM_0, conf.mode, 0, 0, 0);\n}`
+        }
+      },
+      {
+        id: 'pin_i2c_scl',
+        x: 102, y: 339,
+        category: 'comm',
+        color: '#c084fc',
+        badge: 'I2C / ADC1',
+        pos: 'Left Header • Pin 5 (GPIO5)',
+        peripherals: ['GPIO5', 'I2C_SCL (Default)', 'ADC1_CH4', 'TOUCH5', 'RTC_GPIO5', 'PWM (LEDC)'],
+        title: {
+          ar: 'طرف GPIO5 — نبضة الساعة I2C SCL',
+          en: 'GPIO5 — Default I2C SCL & ADC1_CH4',
+          tr: 'GPIO5 — Varsayılan I2C SCL & ADC1_CH4'
+        },
+        desc: {
+          ar: 'الطرف المرافق لـ GPIO4 ويعمل كخط ساعة I2C (SCL)، بالإضافة لدعمه ميزة قراءة الحساسات التناظرية عبر قناة ADC1_CH4 دون تعارض مع Wi-Fi.',
+          en: 'Companion pin to GPIO4 serving as the I2C Clock line (SCL). Also supports Wi-Fi-safe analog readings via ADC1_CH4 and PWM output.',
+          tr: 'GPIO4 ile eşleşen I2C saat hattıdır (SCL). Ayrıca Wi-Fi ile çakışmayan ADC1_CH4 analog okuma ve PWM çıkışını destekler.'
+        },
+        warning: {
+          ar: 'بما أنه تابع لوحدة ADC1، يمكن استخدامه لقراءة الحساسات التناظرية حتى أثناء عمل Wi-Fi بكامل طاقته.',
+          en: 'Because it belongs to ADC1, analog readings remain reliable even while Wi-Fi is actively transmitting.',
+          tr: 'ADC1 birimine bağlı olduğu için Wi-Fi aktifken bile kararlı analog okuma yapılabilir.'
+        },
+        wiringType: 'i2c',
+        code: {
+          arduino: `// Using GPIO5 for PWM (LEDC) Dimming\nconst int pwmPin = 5;\n\nvoid setup() {\n  ledcAttach(pwmPin, 5000, 8); // 5kHz, 8-bit resolution\n}\n\nvoid loop() {\n  for (int duty = 0; duty <= 255; duty += 5) {\n    ledcWrite(pwmPin, duty);\n    delay(15);\n  }\n}`,
+          espidf: `#include "driver/ledc.h"\n\nvoid setup_pwm(void) {\n    ledc_timer_config_t timer = {\n        .speed_mode = LEDC_LOW_SPEED_MODE,\n        .duty_resolution = LEDC_TIMER_8_BIT,\n        .timer_num = LEDC_TIMER_0,\n        .freq_hz = 5000\n    };\n    ledc_timer_config(&timer);\n}`
+        }
+      },
+      {
+        id: 'pin_uart_txrx',
+        x: 102, y: 469,
+        category: 'comm',
+        color: '#c084fc',
+        badge: 'UART1',
+        pos: 'Left Header • Pin 10 & 11 (GPIO17 / GPIO18)',
+        peripherals: ['GPIO17 (U1TXD)', 'GPIO18 (U1RXD)', 'ADC2_CH6/7', 'HardwareSerial(1)'],
+        title: {
+          ar: 'أطراف UART1 التسلسلية (GPIO17 TX / GPIO18 RX)',
+          en: 'Hardware UART1 Pins (GPIO17 TX / GPIO18 RX)',
+          tr: 'Donanımsal UART1 Pinleri (GPIO17 TX / GPIO18 RX)'
+        },
+        desc: {
+          ar: 'مخصصة للاتصال التسلسلي عالي السرعة مع وحدات GPS و LoRa و RS-485 أو المتحكمات الأخرى مثل STM32 دون التأثير على منفذ تصحيح الأخطاء UART0.',
+          en: 'Dedicated hardware UART1 pins for communicating with GPS, LoRa, RS-485 transceivers, or external MCUs (like STM32) without interfering with USB debug UART0.',
+          tr: 'USB hata ayıklama portunu (UART0) meşgul etmeden GPS, LoRa, RS-485 veya harici mikrodenetleyicilerle (STM32) haberleşmek için idealdir.'
+        },
+        warning: {
+          ar: 'تأكد من توصيل TX بالـ RX والعكس (Cross-over)، وأن الطرف المقابل يعمل بجهد 3.3V وليس 5V.',
+          en: 'Always cross-connect TX to RX and RX to TX, and ensure the peer device uses 3.3V TTL logic levels.',
+          tr: 'TX ile RX uçlarını çapraz bağlayın ve karşı cihazın 3.3V TTL lojik seviyesinde çalıştığından emin olun.'
+        },
+        wiringType: 'uart',
+        code: {
+          arduino: `HardwareSerial SerialPort1(1);\n\nvoid setup() {\n  Serial.begin(115200);\n  SerialPort1.begin(9600, SERIAL_8N1, 18, 17); // RX=18, TX=17\n}\n\nvoid loop() {\n  SerialPort1.println("PING_NODE");\n  if (SerialPort1.available()) {\n    String msg = SerialPort1.readStringUntil('\\n');\n    Serial.println("Received: " + msg);\n  }\n  delay(1000);\n}`,
+          espidf: `#include "driver/uart.h"\n\nvoid init_uart1(void) {\n    const uart_config_t uart_config = {\n        .baud_rate = 115200,\n        .data_bits = UART_DATA_8_BITS,\n        .parity = UART_PARITY_DISABLE,\n        .stop_bits = UART_STOP_BITS_1,\n        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE\n    };\n    uart_param_config(UART_NUM_1, &uart_config);\n    uart_set_pin(UART_NUM_1, 17, 18, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);\n    uart_driver_install(UART_NUM_1, 1024, 0, 0, NULL, 0);\n}`
+        }
+      },
+      {
+        id: 'pin_spi',
+        x: 102, y: 651,
+        category: 'comm',
+        color: '#c084fc',
+        badge: 'SPI BUS',
+        pos: 'Left Header • Pins 16–19 (GPIO10–13)',
+        peripherals: ['GPIO10 (CS)', 'GPIO11 (MOSI)', 'GPIO12 (SCK)', 'GPIO13 (MISO)', 'FSPI / HSPI up to 80MHz'],
+        title: {
+          ar: 'ناقل SPI السريع (GPIO10 CS / 11 MOSI / 12 SCK / 13 MISO)',
+          en: 'High-Speed FSPI Bus (GPIO10–GPIO13)',
+          tr: 'Yüksek Hızlı FSPI Veri Yolu (GPIO10–GPIO13)'
+        },
+        desc: {
+          ar: 'مجموعة أطراف SPI القياسية لتوصيل شاشات TFT السريعة، بطاقات الذاكرة SD، ووحدات الراديو nRF24L01+ بسرعات نقل تصل إلى 80MHz.',
+          en: 'Standard hardware SPI bus pins ideal for high-refresh TFT displays, SD cards, and nRF24L01+ RF modules at speeds up to 80MHz.',
+          tr: 'TFT ekranlar, SD kartlar ve nRF24L01+ RF modülleri için 80MHz hıza kadar destek sunan donanımsal SPI pin grubudur.'
+        },
+        warning: {
+          ar: 'يمكن إعادة توجيه أطراف SPI عبر مصفوفة GPIO Matrix لأي طرف آخر، لكن استخدام GPIO10–13 يمنح أعلى أداء بدون تأخير.',
+          en: 'ESP32-S3 allows routing SPI to almost any GPIO via the GPIO Matrix, but GPIO10–13 provide direct IOMUX low-latency performance.',
+          tr: 'ESP32-S3 SPI pinlerini başka GPIO pinlerine yönlendirebilir, ancak en düşük gecikme için doğrudan IOMUX pinleri (10–13) önerilir.'
+        },
+        wiringType: 'spi',
+        code: {
+          arduino: `#include <SPI.h>\n\n#define PIN_CS   10\n#define PIN_MOSI 11\n#define PIN_SCK  12\n#define PIN_MISO 13\n\nvoid setup() {\n  pinMode(PIN_CS, OUTPUT);\n  digitalWrite(PIN_CS, HIGH);\n  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS);\n}\n\nvoid loop() {\n  SPI.beginTransaction(SPISettings(10000000, MSBFIRST, SPI_MODE0));\n  digitalWrite(PIN_CS, LOW);\n  uint8_t resp = SPI.transfer(0x9F); // Read JEDEC ID\n  digitalWrite(PIN_CS, HIGH);\n  SPI.endTransaction();\n  delay(1000);\n}`,
+          espidf: `#include "driver/spi_master.h"\n\nvoid init_spi(void) {\n    spi_bus_config_t buscfg = {\n        .mosi_io_num = 11,\n        .miso_io_num = 13,\n        .sclk_io_num = 12,\n        .quadwp_io_num = -1,\n        .quadhd_io_num = -1\n    };\n    spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);\n}`
+        }
+      },
+      {
+        id: 'pin_5v',
+        x: 102, y: 755,
+        category: 'power',
+        color: '#f43f5e',
+        badge: 'POWER 5V',
+        pos: 'Left Header • Pin 21 (5V / VIN)',
+        peripherals: ['5V USB VBUS Output', '5V External Power Input', 'Schottky Protected'],
+        title: {
+          ar: 'طرف الطاقة 5V (دخل / خرج)',
+          en: '5V Power Pin (VBUS Input / Output)',
+          tr: '5V Güç Pini (Giriş / Çıkış)'
+        },
+        desc: {
+          ar: 'عند توصيل كابل USB، يخرج هذا الطرف جهد 5V لتغذية المحركات الصغيرة أو المرحلات (Relays). كما يمكن استخدامه لتغذية اللوحة من مصدر خارجي 5V مستقر.',
+          en: 'Outputs 5V from USB VBUS when plugged in, or accepts a regulated 5V external supply to power the board without USB.',
+          tr: 'USB bağlıyken 5V çıkış verir; ayrıca USB olmadan kartı harici regüleli 5V kaynağından beslemek için giriş olarak kullanılabilir.'
+        },
+        warning: {
+          ar: 'لا توصل أبداً طرف 5V مباشرة بأي طرف GPIO؛ جميع أطراف الإدخال في ESP32-S3 تعمل بجهد 3.3V فقط وليست 5V-Tolerant.',
+          en: 'NEVER connect 5V signals directly to any GPIO pin; ESP32-S3 I/Os are strictly 3.3V and NOT 5V-tolerant.',
+          tr: '5V sinyalleri doğrudan GPIO pinlerine bağlamayın; ESP32-S3 pinleri yalnızca 3.3V uyumludur.'
+        },
+        wiringType: 'power',
+        code: {
+          arduino: `// 5V Power Rail drives external 5V peripherals (e.g., WS2812 strip)\n// Use a 3.3V-to-5V logic level shifter on the data pin!`,
+          espidf: `// Ensure external 5V power supply has clean decoupling capacitors (100uF + 100nF).`
+        }
+      },
+      {
+        id: 'pin_adc1',
+        x: 438, y: 313,
+        category: 'adc',
+        color: '#38bdf8',
+        badge: 'ADC1 / TOUCH',
+        pos: 'Right Header • Pin 4 & 5 (GPIO1 / GPIO2)',
+        peripherals: ['GPIO1 (ADC1_CH0)', 'GPIO2 (ADC1_CH1)', '12-bit SAR ADC (0–4095)', 'Capacitive Touch 1/2', 'RTC_GPIO1/2'],
+        title: {
+          ar: 'مداخل التناظري الدقيقة GPIO1 و GPIO2 (ADC1)',
+          en: 'Precision Analog Inputs GPIO1 & GPIO2 (ADC1)',
+          tr: 'Hassas Analog Girişler GPIO1 & GPIO2 (ADC1)'
+        },
+        desc: {
+          ar: 'أفضل الأطراف لقراءة الحساسات التناظرية (مثل حساس الجهد، الحرارة NTC، أو التيار) بدقة 12-bit لأنها تتبع وحدة ADC1 التي تعمل باستقرار تام مع Wi-Fi.',
+          en: 'Best pins for reading analog sensors (potentiometers, NTC thermistors, voltage dividers) at 12-bit resolution via ADC1, completely unaffected by Wi-Fi.',
+          tr: 'Wi-Fi çalışırken bile kesintisiz ve kararlı 12-bit analog okuma (potansiyometre, NTC, gerilim bölücü) için en uygun ADC1 pinleridir.'
+        },
+        warning: {
+          ar: 'الجهد المقاس على أطراف ADC يجب أن يكون بين 0V و 3.3V كحد أقصى. استخدم مجزئ جهد (Voltage Divider) لقياس الجهود الأعلى.',
+          en: 'Analog input voltage must stay within 0V to 3.3V. Use a resistive voltage divider when measuring higher voltages.',
+          tr: 'Analog giriş gerilimi 0V ile 3.3V arasında olmalıdır. Daha yüksek voltajları ölçmek için gerilim bölücü kullanın.'
+        },
+        wiringType: 'adc',
+        code: {
+          arduino: `const int analogPin = 1; // GPIO1 (ADC1_CH0)\n\nvoid setup() {\n  Serial.begin(115200);\n  analogReadResolution(12); // 0 - 4095\n}\n\nvoid loop() {\n  int raw = analogRead(analogPin);\n  uint32_t mv = analogReadMilliVolts(analogPin); // Factory calibrated!\n  Serial.printf("Raw: %d | Calibrated Voltage: %d mV\\n", raw, mv);\n  delay(250);\n}`,
+          espidf: `#include "esp_adc/adc_oneshot.h"\n\nvoid read_adc1(void) {\n    adc_oneshot_unit_handle_t adc1_handle;\n    adc_oneshot_unit_init_cfg_t init_config = { .unit_id = ADC_UNIT_1 };\n    adc_oneshot_new_unit(&init_config, &adc1_handle);\n}`
+        }
+      },
+      {
+        id: 'pin_psram_warn',
+        x: 438, y: 521,
+        category: 'warning',
+        color: '#fbbf24',
+        badge: 'PSRAM RESERVED',
+        pos: 'Right Header • Pins 11–13 (GPIO35 / 36 / 37)',
+        peripherals: ['GPIO35 (SPIIO6)', 'GPIO36 (SPIIO7)', 'GPIO37 (SPIDQS)', 'Reserved for Octal PSRAM'],
+        title: {
+          ar: 'تحذير: أطراف محجوزة للذاكرة GPIO35 / 36 / 37',
+          en: 'WARNING: Octal PSRAM Reserved Pins (GPIO35–37)',
+          tr: 'UYARI: Octal PSRAM Ayrılmış Pinleri (GPIO35–37)'
+        },
+        desc: {
+          ar: 'في لوحات ESP32-S3 التي تحتوي على ذاكرة 8MB Octal PSRAM (مثل N16R8)، تُستخدم هذه الأطراف الثلاثة للتواصل الداخلي عالي السرعة مع شريحة PSRAM.',
+          en: 'On ESP32-S3 modules equipped with 8MB Octal PSRAM (such as N16R8), GPIO35, GPIO36, and GPIO37 are internally wired to the Octal PSRAM bus.',
+          tr: '8MB Octal PSRAM içeren modellerde (N16R8 gibi) GPIO35, GPIO36 ve GPIO37 pinleri dahili olarak PSRAM veri yoluna bağlıdır.'
+        },
+        warning: {
+          ar: 'لا توصل أي حساس أو زر أو شاشة على GPIO35 أو GPIO36 أو GPIO37؛ سيؤدي ذلك إلى تعطل النظام (Crash / Guru Meditation Error) فوراً.',
+          en: 'DO NOT connect external hardware to GPIO35, GPIO36, or GPIO37 on N16R8 boards; doing so causes immediate boot failure or memory crashes.',
+          tr: 'N16R8 kartlarda GPIO35, GPIO36 veya GPIO37 pinlerine harici donanım bağlamayın; sistemin çökmesine (Crash) yol açar.'
+        },
+        wiringType: 'warning',
+        code: {
+          arduino: `// SAFE ALTERNATIVE: Use GPIO38, GPIO39, GPIO40, or GPIO41 instead!\n// Example allocating a buffer in Octal PSRAM safely:\nvoid setup() {\n  Serial.begin(115200);\n  if (psramFound()) {\n    uint8_t* bigBuffer = (uint8_t*) ps_malloc(1024 * 512); // 512KB in PSRAM\n    Serial.println("512KB allocated in Octal PSRAM safely!");\n  }\n}\nvoid loop() {}`,
+          espidf: `#include "esp_heap_caps.h"\n\nvoid allocate_psram(void) {\n    // Allocate 512KB in external Octal PSRAM\n    void *ptr = heap_caps_malloc(512 * 1024, MALLOC_CAP_SPIRAM);\n}`
+        }
+      },
+      {
+        id: 'pin_boot_gpio0',
+        x: 438, y: 573,
+        category: 'warning',
+        color: '#fbbf24',
+        badge: 'STRAPPING PIN',
+        pos: 'Right Header • Pin 14 (GPIO0 / BOOT)',
+        peripherals: ['GPIO0', 'Boot Mode Strapping', 'Onboard BOOT Button', 'RTC_GPIO0'],
+        title: {
+          ar: 'طرف الإقلاع GPIO0 (Strapping & BOOT)',
+          en: 'GPIO0 — Boot Mode Strapping Pin',
+          tr: 'GPIO0 — Önyükleme Modu (Strapping) Pini'
+        },
+        desc: {
+          ar: 'متصل داخلياً بزر BOOT ومرفوع بمقاومة Pull-up. يحدد وضع تشغيل المعالج لحظة الإقلاع: مستوى مرتفع (1) للتشغيل العادي، ومستوى منخفض (0) للدخول في وضع البرمجة.',
+          en: 'Internally pulled up and connected to the tactile BOOT button. Determines boot mode on reset: HIGH (1) for normal SPI Flash boot, LOW (0) for USB/UART Download mode.',
+          tr: 'Dahili olarak BOOT butonuna bağlıdır. Reset anında HIGH (1) ise normal çalışma, LOW (0) ise yazılım yükleme (Download) modunu başlatır.'
+        },
+        warning: {
+          ar: 'تجنب توصيل دائرة خارجية تسحب هذا الطرف إلى الأرضي (GND) أثناء تشغيل اللوحة، وإلا ستعلق اللوحة في وضع البرمجة ولن يبدأ برنامجك.',
+          en: 'Avoid external circuits that pull GPIO0 LOW during power-up, otherwise the chip will stay stuck in bootloader download mode.',
+          tr: 'Açılış sırasında GPIO0 pinini LOW seviyesine çeken harici devreler bağlamayın; aksi halde kart yazılım yükleme modunda takılı kalır.'
+        },
+        wiringType: 'button',
+        code: {
+          arduino: `// Using onboard BOOT button (GPIO0) as user input AFTER boot\nconst int bootBtn = 0;\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(bootBtn, INPUT_PULLUP);\n}\n\nvoid loop() {\n  if (digitalRead(bootBtn) == LOW) {\n    Serial.println("BOOT Button Pressed!");\n    delay(200);\n  }\n}`,
+          espidf: `#include "driver/gpio.h"\n\nvoid init_boot_btn(void) {\n    gpio_set_direction(GPIO_NUM_0, GPIO_MODE_INPUT);\n    gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);\n}`
+        }
+      },
+      {
+        id: 'pin_rgb_gpio48',
+        x: 270, y: 365,
+        category: 'gpio',
+        color: '#2dd4bf',
+        badge: 'ONBOARD RGB',
+        pos: 'Center PCB & Right Pin 16 (GPIO48)',
+        peripherals: ['GPIO48', 'WS2812B Addressable RGB LED', 'RMT Peripheral'],
+        title: {
+          ar: 'مصباح RGB المدمج على اللوحة (GPIO48)',
+          en: 'Onboard Addressable RGB LED (GPIO48)',
+          tr: 'Dahili Adreslenebilir RGB LED (GPIO48)'
+        },
+        desc: {
+          ar: 'تحتوي لوحة ESP32-S3 DevKitC-1 على مصباح WS2812B ذكي متعدد الألوان متصل مباشرة بالطرف GPIO48 لعرض حالة النظام دون الحاجة لأسلاك خارجية.',
+          en: 'The DevKitC-1 features a built-in WS2812B NeoPixel RGB LED wired directly to GPIO48, ideal for visual telemetry and status indication.',
+          tr: 'Kart üzerinde doğrudan GPIO48 pinine bağlı dahili bir WS2812B RGB LED bulunur; durum bildirimleri için harici bağlantıya gerek yoktur.'
+        },
+        warning: {
+          ar: 'في بعض الإصدارات القديمة (v1.0) كان المصباح على GPIO38، بينما في الإصدار القياسي v1.1 (N16R8) هو على GPIO48.',
+          en: 'Older v1.0 DevKitC-1 boards used GPIO38, whereas the standard v1.1 (N16R8) revision uses GPIO48.',
+          tr: 'Eski v1.0 revizyonlarında GPIO38 kullanılırken, standart v1.1 (N16R8) kartlarda RGB LED GPIO48 pinindedir.'
+        },
+        wiringType: 'rgb',
+        code: {
+          arduino: `// Built-in RGB LED control using Arduino-ESP32 native rgbLedWrite()\n#define RGB_PIN 48\n\nvoid setup() {\n  // No extra library needed in ESP32 Arduino Core 3.x!\n}\n\nvoid loop() {\n  rgbLedWrite(RGB_PIN, 0, 45, 40);  // Hasan TechLab Teal\n  delay(600);\n  rgbLedWrite(RGB_PIN, 40, 0, 50);  // Violet\n  delay(600);\n  rgbLedWrite(RGB_PIN, 0, 0, 0);    // Off\n  delay(400);\n}`,
+          espidf: `#include "led_strip.h"\n\n// Configure RMT LED Strip on GPIO 48\nled_strip_config_t strip_config = {\n    .strip_gpio_num = 48,\n    .max_leds = 1,\n};`
+        }
+      },
+      {
+        id: 'usb_otg_ports',
+        x: 270, y: 800,
+        category: 'comm',
+        color: '#c084fc',
+        badge: 'DUAL USB-C',
+        pos: 'Bottom Edge • Native USB & UART',
+        peripherals: ['USB-OTG (GPIO19 D- / GPIO20 D+)', 'USB-to-UART Bridge', 'Web Serial / JTAG Debug'],
+        title: {
+          ar: 'منفذا USB-C المزدوجان (USB OTG + UART)',
+          en: 'Dual USB-C Ports (Native USB OTG & UART)',
+          tr: 'Çift USB-C Portu (Doğal USB OTG & UART)'
+        },
+        desc: {
+          ar: 'المنفذ الأيسر (USB) متصل مباشرة بالمعالج (GPIO19/20) ويدعم محاكاة لوحة مفاتيح/ماوس HID و Web Serial و JTAG. المنفذ الأيمن (UART) مخصص للبرمجة التقليدية والمراقبة المستقرة.',
+          en: 'Left port (USB) connects directly to native USB-OTG (GPIO19/20) for HID devices, TinyUSB, and built-in JTAG debugging. Right port (UART) goes through a dedicated USB-UART bridge for rock-solid flashing.',
+          tr: 'Sol port (USB) doğrudan işlemciye (GPIO19/20) bağlıdır ve HID/JTAG destekler. Sağ port (UART) ise kararlı yazılım yükleme ve seri monitör içindir.'
+        },
+        warning: {
+          ar: 'إذا استخدمت المنفذ الأيسر (USB) للطباعة عبر Serial، فعّل خيار "USB CDC On Boot: Enabled" في إعدادات Arduino IDE.',
+          en: 'When using the native USB port for Serial output, enable "USB CDC On Boot: Enabled" in your Arduino/PlatformIO build flags.',
+          tr: 'Seri monitör için sol (USB) portu kullanıyorsanız ayarlarda "USB CDC On Boot: Enabled" seçeneğini aktif edin.'
+        },
+        wiringType: 'usb',
+        code: {
+          arduino: `// Native USB CDC Serial Echo Example\nvoid setup() {\n  Serial.begin(115200);\n  while (!Serial) { delay(10); } // Wait for Native USB enumeration\n  Serial.println("ESP32-S3 Native USB CDC Ready!");\n}\n\nvoid loop() {\n  if (Serial.available()) {\n    Serial.write(Serial.read());\n  }\n}`,
+          espidf: `#include "tinyusb.h"\n// ESP-IDF supports full USB-OTG Device/Host stack via TinyUSB component.`
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 4. STATE VARIABLES
+    // =========================================================================
+    let currentLang = 'ar';
+    let currentFilter = 'all';
+    let currentHotspotIndex = -1;
+    let currentCodeFramework = 'arduino';
+    let isBackgroundFrozen = false;
+
+    // Camera Transform State
+    let camScale = 1;
+    let camRotation = 0;
+    let camX = 0;
+    let camY = 0;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+
+    const wrapper = document.getElementById('board-transform-wrapper');
+    const stage = document.getElementById('camera-stage');
+    const drawer = document.getElementById('inspector-drawer');
+    const backdrop = document.getElementById('inspector-backdrop');
+    const cameraHud = document.getElementById('camera-hud');
+    const reticle = document.getElementById('active-reticle');
+
+    // =========================================================================
+    // 5. RENDER PCB HEADER PINS & INTERACTIVE HOTSPOTS
+    // =========================================================================
+    function renderBoardGraphics() {
+      const pinsContainer = document.getElementById('pcb-header-pins');
+      const hotspotsContainer = document.getElementById('hotspots-layer');
+
+      const pinColorMap = {
+        power: '#f43f5e',
+        gnd: '#64748b',
+        ctrl: '#eab308',
+        gpio: '#2dd4bf',
+        adc: '#38bdf8',
+        comm: '#c084fc',
+        warn: '#fbbf24'
+      };
+
+      let pinsSVG = '';
+      const startY = 235;
+      const stepY = 26;
+
+      // Left 22 Pins
+      leftHeaderPins.forEach((pin, idx) => {
+        const y = startY + idx * stepY;
+        const badgeColor = pinColorMap[pin.type] || '#94a3b8';
+        pinsSVG += `
+          <g>
+            <!-- Gold Through-Hole Pad -->
+            <circle cx="102" cy="${y}" r="8.5" fill="url(#gold-grad)" />
+            <circle cx="102" cy="${y}" r="4.2" fill="#090d16" />
+            <!-- Silkscreen Label -->
+            <text x="116" y="${y + 3.2}" fill="${badgeColor}" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="700">${pin.label}</text>
+          </g>
+        `;
+      });
+
+      // Right 22 Pins
+      rightHeaderPins.forEach((pin, idx) => {
+        const y = startY + idx * stepY;
+        const badgeColor = pinColorMap[pin.type] || '#94a3b8';
+        pinsSVG += `
+          <g>
+            <!-- Gold Through-Hole Pad -->
+            <circle cx="438" cy="${y}" r="8.5" fill="url(#gold-grad)" />
+            <circle cx="438" cy="${y}" r="4.2" fill="#090d16" />
+            <!-- Silkscreen Label -->
+            <text x="424" y="${y + 3.2}" fill="${badgeColor}" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="700" text-anchor="end">${pin.label}</text>
+          </g>
+        `;
+      });
+
+      pinsContainer.innerHTML = pinsSVG;
+
+      // Render Interactive Pulsing Hotspots
+      let hotspotsSVG = '';
+      hotspotsData.forEach((spot, index) => {
+        hotspotsSVG += `
+          <g class="hotspot-group" data-index="${index}" data-category="${spot.category}" onclick="selectHotspot(${index})" style="color: ${spot.color};">
+            <!-- Invisible Larger Touch Hitbox (44x44px equivalent) -->
+            <circle cx="${spot.x}" cy="${spot.y}" r="22" fill="transparent" />
+            <!-- Animated Pulse Ring -->
+            <circle cx="${spot.x}" cy="${spot.y}" r="11" fill="none" stroke="${spot.color}" stroke-width="2" class="hotspot-ring" />
+            <!-- Core Interactive Circle -->
+            <circle cx="${spot.x}" cy="${spot.y}" r="8" fill="${spot.color}" fill-opacity="0.88" stroke="#090d16" stroke-width="2" class="hotspot-core" />
+            <circle cx="${spot.x}" cy="${spot.y}" r="2.5" fill="#090d16" />
+          </g>
+        `;
+      });
+
+      hotspotsContainer.innerHTML = hotspotsSVG;
+    }
+
+    // =========================================================================
+    // 6. CINEMATIC CAMERA ENGINE (PAN, ZOOM, ROTATE, FOCUS, RESET)
+    // =========================================================================
+    function applyCameraTransform() {
+      wrapper.style.transform = `translate3d(${camX}px, ${camY}px, 0) scale(${camScale}) rotate(${camRotation}deg)`;
+    }
+
+    function zoomCamera(delta) {
+      if (isBackgroundFrozen) return;
+      camScale = Math.min(Math.max(0.65, camScale + delta), 3.4);
+      applyCameraTransform();
+    }
+
+    function rotateCamera(deg) {
+      if (isBackgroundFrozen) return;
+      camRotation = (camRotation + deg) % 360;
+      applyCameraTransform();
+    }
+
+    function resetCamera() {
+      camScale = 1;
+      camRotation = 0;
+      camX = 0;
+      camY = 0;
+      applyCameraTransform();
+    }
+
+    function setBackgroundFrozen(frozen) {
+      isBackgroundFrozen = frozen;
+      if (frozen) {
+        isDragging = false;
+        wrapper.classList.remove('is-dragging');
+        stage.classList.add('is-frozen');
+        backdrop.classList.remove('opacity-0', 'pointer-events-none');
+        cameraHud.classList.add('opacity-30', 'pointer-events-none');
+      } else {
+        stage.classList.remove('is-frozen');
+        backdrop.classList.add('opacity-0', 'pointer-events-none');
+        cameraHud.classList.remove('opacity-30', 'pointer-events-none');
+      }
+    }
+
+    function closeInspectorAndReset() {
+      currentHotspotIndex = -1;
+      document.querySelectorAll('.hotspot-group').forEach(el => el.classList.remove('active'));
+      reticle.setAttribute('visibility', 'hidden');
+      drawer.classList.add('translate-y-full', 'sm:translate-x-[115%]', 'opacity-0', 'pointer-events-none');
+      setBackgroundFrozen(false);
+      resetCamera();
+    }
+
+    // Cinematic Focus on Selected Pin/Component
+    function focusOnHotspot(spot) {
+      const svgEl = document.getElementById('esp32-board-svg');
+      // Compute offset from SVG center (viewBox 540x880)
+      const normX = (spot.x - 270) / 540;
+      const normY = (spot.y - 440) / 880;
+
+      const baseWidth = svgEl.clientWidth || 400;
+      const baseHeight = svgEl.clientHeight || 650;
+
+      camRotation = 0; // Align upright for clear schematic inspection
+      camScale = window.innerWidth < 640 ? 1.85 : 2.15;
+
+      // Shift board so selected pin sits comfortably in the visible area beside the drawer
+      const drawerOffsetX = window.innerWidth >= 640 ? -180 : 0;
+      const drawerOffsetY = window.innerWidth < 640 ? -130 : 0;
+
+      camX = (-normX * baseWidth * camScale) + drawerOffsetX;
+      camY = (-normY * baseHeight * camScale) + drawerOffsetY;
+
+      applyCameraTransform();
+
+      // Move Glowing Reticle to Hotspot
+      reticle.setAttribute('transform', `translate(${spot.x}, ${spot.y})`);
+      reticle.setAttribute('visibility', 'visible');
+    }
+
+    // Mouse & Touch Drag to Pan (Disabled when background is frozen)
+    stage.addEventListener('pointerdown', (e) => {
+      if (isBackgroundFrozen) return;
+      if (e.target.closest('.hotspot-group')) return;
+      isDragging = true;
+      wrapper.classList.add('is-dragging');
+      dragStartX = e.clientX - camX;
+      dragStartY = e.clientY - camY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging || isBackgroundFrozen) return;
+      camX = e.clientX - dragStartX;
+      camY = e.clientY - dragStartY;
+      applyCameraTransform();
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!isDragging) return;
+      isDragging = false;
+      wrapper.classList.remove('is-dragging');
+    });
+
+    // Mouse Wheel Zoom (Disabled when background is frozen)
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (isBackgroundFrozen) return;
+      const delta = e.deltaY < 0 ? 0.18 : -0.18;
+      zoomCamera(delta);
+    }, { passive: false });
+
+    // =========================================================================
+    // 7. HOTSPOT SELECTION, WIRING DIAGRAMS & INSPECTOR DRAWER
+    // =========================================================================
+    function getWiringDiagramSVG(type, pinBadge) {
+      const diagrams = {
+        i2c: `
+          <svg viewBox="0 0 320 95" class="w-full h-24">
+            <rect x="8" y="15" width="90" height="65" rx="8" fill="#101626" stroke="#14b8a6" stroke-width="1.5"/>
+            <text x="53" y="45" fill="#2dd4bf" font-family="JetBrains Mono" font-size="10" font-weight="700" text-anchor="middle">ESP32-S3</text>
+            <text x="53" y="60" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5" text-anchor="middle">GPIO4 / GPIO5</text>
+            <line x1="98" y1="35" x2="215" y2="35" stroke="#c084fc" stroke-width="2"/>
+            <line x1="98" y1="60" x2="215" y2="60" stroke="#38bdf8" stroke-width="2"/>
+            <text x="156" y="29" fill="#c084fc" font-family="JetBrains Mono" font-size="8.5" text-anchor="middle">SDA + 4.7kΩ</text>
+            <text x="156" y="54" fill="#38bdf8" font-family="JetBrains Mono" font-size="8.5" text-anchor="middle">SCL + 4.7kΩ</text>
+            <rect x="215" y="15" width="96" height="65" rx="8" fill="#101626" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="263" y="45" fill="#f8fafc" font-family="JetBrains Mono" font-size="9.5" font-weight="700" text-anchor="middle">I2C Sensor</text>
+            <text x="263" y="60" fill="#94a3b8" font-family="JetBrains Mono" font-size="8" text-anchor="middle">OLED / IMU (3.3V)</text>
+          </svg>`,
+        adc: `
+          <svg viewBox="0 0 320 95" class="w-full h-24">
+            <rect x="8" y="15" width="90" height="65" rx="8" fill="#101626" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="53" y="45" fill="#38bdf8" font-family="JetBrains Mono" font-size="10" font-weight="700" text-anchor="middle">ESP32-S3</text>
+            <text x="53" y="60" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5" text-anchor="middle">ADC1 (0–3.3V)</text>
+            <line x1="98" y1="48" x2="210" y2="48" stroke="#38bdf8" stroke-width="2"/>
+            <circle cx="155" cy="48" r="3" fill="#2dd4bf"/>
+            <line x1="155" y1="48" x2="155" y2="82" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3 2"/>
+            <text x="155" y="92" fill="#94a3b8" font-family="JetBrains Mono" font-size="8" text-anchor="middle">100nF Filter Cap to GND</text>
+            <rect x="210" y="15" width="100" height="65" rx="8" fill="#101626" stroke="#2dd4bf" stroke-width="1.5"/>
+            <text x="260" y="45" fill="#f8fafc" font-family="JetBrains Mono" font-size="9.5" font-weight="700" text-anchor="middle">Analog Sensor</text>
+            <text x="260" y="60" fill="#94a3b8" font-family="JetBrains Mono" font-size="8" text-anchor="middle">NTC / Pot / Divider</text>
+          </svg>`,
+        uart: `
+          <svg viewBox="0 0 320 95" class="w-full h-24">
+            <rect x="8" y="15" width="92" height="65" rx="8" fill="#101626" stroke="#14b8a6" stroke-width="1.5"/>
+            <text x="54" y="43" fill="#2dd4bf" font-family="JetBrains Mono" font-size="10" font-weight="700" text-anchor="middle">ESP32-S3</text>
+            <text x="54" y="58" fill="#94a3b8" font-family="JetBrains Mono" font-size="8" text-anchor="middle">TX:17 | RX:18</text>
+            <line x1="100" y1="34" x2="215" y2="60" stroke="#2dd4bf" stroke-width="2"/>
+            <line x1="100" y1="60" x2="215" y2="34" stroke="#c084fc" stroke-width="2"/>
+            <text x="158" y="22" fill="#94a3b8" font-family="JetBrains Mono" font-size="8" text-anchor="middle">Cross-Over (3.3V TTL)</text>
+            <rect x="215" y="15" width="96" height="65" rx="8" fill="#101626" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="263" y="43" fill="#f8fafc" font-family="JetBrains Mono" font-size="9.5" font-weight="700" text-anchor="middle">UART Device</text>
+            <text x="263" y="58" fill="#94a3b8" font-family="JetBrains Mono" font-size="8" text-anchor="middle">RX | TX (GPS/STM32)</text>
+          </svg>`,
+        warning: `
+          <svg viewBox="0 0 320 95" class="w-full h-24">
+            <rect x="12" y="16" width="296" height="64" rx="10" fill="#451a03" fill-opacity="0.35" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 3"/>
+            <text x="160" y="43" fill="#fbbf24" font-family="JetBrains Mono" font-size="10.5" font-weight="800" text-anchor="middle">INTERNAL OCTAL PSRAM BUS (N16R8)</text>
+            <text x="160" y="61" fill="#fde68a" font-family="JetBrains Mono" font-size="8.5" text-anchor="middle">Do Not Wire External Loads to GPIO 35 / 36 / 37</text>
+          </svg>`,
+        default: `
+          <svg viewBox="0 0 320 95" class="w-full h-24">
+            <rect x="10" y="16" width="95" height="62" rx="8" fill="#101626" stroke="#14b8a6" stroke-width="1.5"/>
+            <text x="57" y="45" fill="#2dd4bf" font-family="JetBrains Mono" font-size="10" font-weight="700" text-anchor="middle">ESP32-S3</text>
+            <text x="57" y="60" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5" text-anchor="middle">${pinBadge}</text>
+            <line x1="105" y1="47" x2="210" y2="47" stroke="#2dd4bf" stroke-width="2"/>
+            <rect x="210" y="16" width="100" height="62" rx="8" fill="#101626" stroke="#64748b" stroke-width="1.5"/>
+            <text x="260" y="45" fill="#f8fafc" font-family="JetBrains Mono" font-size="9.5" font-weight="700" text-anchor="middle">3.3V Target</text>
+            <text x="260" y="60" fill="#94a3b8" font-family="JetBrains Mono" font-size="8" text-anchor="middle">Max 40mA / Pin</text>
+          </svg>`
+      };
+      return diagrams[type] || diagrams.default;
+    }
+
+    function selectHotspot(index) {
+      if (isBackgroundFrozen && currentHotspotIndex !== index) return;
+      const spot = hotspotsData[index];
+      if (!spot) return;
+      currentHotspotIndex = index;
+
+      // Update active hotspot highlight
+      document.querySelectorAll('.hotspot-group').forEach((el, idx) => {
+        el.classList.toggle('active', idx === index);
+      });
+
+      // Freeze Background & Cinematic Camera Zoom
+      setBackgroundFrozen(true);
+      focusOnHotspot(spot);
+
+      // Populate Inspector Drawer
+      document.getElementById('insp-badge').textContent = spot.badge;
+      document.getElementById('insp-badge').style.color = spot.color;
+      document.getElementById('insp-badge').style.borderColor = spot.color;
+      document.getElementById('insp-header-pos').textContent = spot.pos;
+      document.getElementById('insp-title').textContent = spot.title[currentLang];
+      document.getElementById('insp-desc').textContent = spot.desc[currentLang];
+      document.getElementById('insp-warning').textContent = spot.warning[currentLang];
+
+      // Peripherals badges
+      const periphContainer = document.getElementById('insp-peripherals');
+      periphContainer.innerHTML = spot.peripherals
+        .map(p => `<span class="px-2.5 py-1 rounded-lg bg-[#090d16] border border-slate-700/80 text-slate-200">${p}</span>`)
+        .join('');
+
+      // Wiring Diagram
+      document.getElementById('insp-wiring-diagram').innerHTML = getWiringDiagramSVG(spot.wiringType, spot.badge);
+
+      // Code Snippet
+      updateCodeDisplay();
+
+      // Slide Open Drawer
+      drawer.classList.remove('translate-y-full', 'sm:translate-x-[115%]', 'opacity-0', 'pointer-events-none');
+    }
+
+    function stepHotspot(direction) {
+      if (hotspotsData.length === 0) return;
+      let nextIdx = currentHotspotIndex + direction;
+      if (nextIdx >= hotspotsData.length) nextIdx = 0;
+      if (nextIdx < 0) nextIdx = hotspotsData.length - 1;
+      isBackgroundFrozen = false;
+      selectHotspot(nextIdx);
+    }
+
+    function switchCodeFramework(fw) {
+      currentCodeFramework = fw;
+      const btnArd = document.getElementById('btn-fw-arduino');
+      const btnIdf = document.getElementById('btn-fw-espidf');
+      const filename = document.getElementById('code-filename');
+
+      if (fw === 'arduino') {
+        btnArd.className = 'px-2 py-0.5 rounded bg-teal-500 text-slate-950 font-bold cursor-pointer';
+        btnIdf.className = 'px-2 py-0.5 rounded text-slate-400 hover:text-white font-bold cursor-pointer';
+        filename.textContent = 'main.cpp (Arduino)';
+      } else {
+        btnIdf.className = 'px-2 py-0.5 rounded bg-teal-500 text-slate-950 font-bold cursor-pointer';
+        btnArd.className = 'px-2 py-0.5 rounded text-slate-400 hover:text-white font-bold cursor-pointer';
+        filename.textContent = 'main.c (ESP-IDF)';
+      }
+      updateCodeDisplay();
+    }
+
+    function updateCodeDisplay() {
+      if (currentHotspotIndex < 0) return;
+      const spot = hotspotsData[currentHotspotIndex];
+      document.getElementById('insp-code').textContent = spot.code[currentCodeFramework] || spot.code.arduino;
+    }
+
+    function copyCurrentCode(btn) {
+      const codeText = document.getElementById('insp-code').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = codeText;
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('bg-teal-500', 'text-slate-950');
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('bg-teal-500', 'text-slate-950');
+        }, 1500);
+      } catch (err) {}
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // 8. FILTER HOTSPOTS BY CATEGORY
+    // =========================================================================
+    function filterHotspots(category) {
+      currentFilter = category;
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === category);
+      });
+
+      document.querySelectorAll('.hotspot-group').forEach(group => {
+        const match = category === 'all' || group.dataset.category === category;
+        group.classList.toggle('dimmed', !match);
+      });
+    }
+
+    // =========================================================================
+    // 9. MULTILINGUAL SWITCHER (TR / EN / AR)
+    // =========================================================================
+    function setLanguage(lang) {
+      if (!uiStrings[lang]) return;
+      currentLang = lang;
+      const t = uiStrings[lang];
+
+      document.documentElement.lang = lang;
+      document.documentElement.dir = t.dir;
+      try {
+        localStorage.setItem('hm-lang', lang);
+      } catch (error) {
+        console.warn('Could not save language preference.', error);
+      }
+
+      document.querySelectorAll('[data-tr][data-en][data-ar]').forEach(el => {
+        el.textContent = el.getAttribute(`data-${lang}`);
+      });
+      document.querySelectorAll(`[data-aria-${lang}]`).forEach(el => {
+        el.setAttribute('aria-label', el.getAttribute(`data-aria-${lang}`));
+      });
+
+      // Update active button style
+      ['tr', 'en', 'ar'].forEach(l => {
+        const btn = document.getElementById(`lang-${l}`);
+        if (l === lang) {
+          btn.className = 'px-2.5 py-1 rounded-lg font-bold bg-teal-500 text-slate-950 transition-colors cursor-pointer';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-lg font-bold text-slate-400 hover:text-white transition-colors cursor-pointer';
+        }
+      });
+
+      // Update UI labels
+      document.getElementById('ui-header-title').textContent = t.headerTitle;
+      document.getElementById('ui-download-text').textContent = t.downloadText;
+      document.getElementById('ui-hint-text').textContent = t.hintText;
+      document.getElementById('ui-lbl-peripherals').textContent = t.lblPeripherals;
+      document.getElementById('ui-lbl-warning').textContent = t.lblWarning;
+      document.getElementById('ui-lbl-wiring').textContent = t.lblWiring;
+      document.getElementById('ui-lbl-code').textContent = t.lblCode;
+      document.getElementById('ui-btn-prev').textContent = t.btnPrev;
+      document.getElementById('ui-btn-next').textContent = t.btnNext;
+      document.getElementById('ui-btn-reset').textContent = t.btnReset;
+
+      document.querySelectorAll('[data-lbl]').forEach(el => {
+        const key = el.getAttribute('data-lbl');
+        if (t[key]) el.textContent = t[key];
+      });
+
+      // Re-render active inspector text if open
+      if (currentHotspotIndex >= 0) {
+        const spot = hotspotsData[currentHotspotIndex];
+        document.getElementById('insp-title').textContent = spot.title[currentLang];
+        document.getElementById('insp-desc').textContent = spot.desc[currentLang];
+        document.getElementById('insp-warning').textContent = spot.warning[currentLang];
+      }
+    }
+
+    // =========================================================================
+    // 10. OFFLINE COMPLETE KIT GENERATOR & DOWNLOADER
+    // =========================================================================
+    function downloadOfflineKit() {
+      const btn = document.getElementById('btn-download-kit');
+      const labelSpan = document.getElementById('ui-download-text');
+      const originalText = labelSpan.textContent;
+
+      // Build standalone offline HTML reference + complete pinout table + all code examples
+      const fullHtmlContent = document.documentElement.outerHTML;
+      const blob = new Blob(['<!DOCTYPE html>\n' + fullHtmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ESP32-S3-DevKitC-1-Interactive-Kit-HasanTechLab.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      // Visual feedback
+      labelSpan.textContent = uiStrings[currentLang].downloadSuccess;
+      btn.classList.add('bg-emerald-400');
+      setTimeout(() => {
+        labelSpan.textContent = originalText;
+        btn.classList.remove('bg-emerald-400');
+      }, 2200);
+    }
+
+    // =========================================================================
+    // 11. KEYBOARD SHORTCUTS (ESC TO RESET, ARROWS TO STEP)
+    // =========================================================================
+    // 11. KEYBOARD SHORTCUTS (ESC TO CLOSE & RESET, ARROWS TO STEP)
+    // =========================================================================
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeInspectorAndReset();
+      } else if (e.key === 'ArrowRight' && currentHotspotIndex >= 0) {
+        stepHotspot(1);
+      } else if (e.key === 'ArrowLeft' && currentHotspotIndex >= 0) {
+        stepHotspot(-1);
+      }
+    });
+
+    // Initialize Board & Default Language
+    window.addEventListener('DOMContentLoaded', () => {
+      renderBoardGraphics();
+      let savedLanguage = 'tr';
+      try {
+        savedLanguage = localStorage.getItem('hm-lang') || 'tr';
+      } catch (error) {
+        console.warn('Could not read saved language preference.', error);
+      }
+      setLanguage(uiStrings[savedLanguage] ? savedLanguage : 'tr');
+    });
+  </script>
+</body>
+</html>

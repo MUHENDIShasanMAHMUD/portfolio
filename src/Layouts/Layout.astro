@@ -62,18 +62,21 @@ const currentYear = new Date().getFullYear();
 
       @media (max-width: 767px) {
         .nav-track {
-          display: grid;
-          grid-template-columns: repeat(5, minmax(0, 1fr));
-          overflow: visible;
+          display: flex;
+          min-width: 0;
+          overflow-x: auto;
+          overflow-y: hidden;
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior-x: contain;
         }
 
         .nav-tab-btn {
-          min-width: 0;
-          padding-left: 0.25rem;
-          padding-right: 0.25rem;
+          flex: 0 0 auto;
+          padding-left: 0.65rem;
+          padding-right: 0.65rem;
           text-align: center;
-          white-space: normal;
-          line-height: 1.15;
+          white-space: nowrap;
+          line-height: 1.25;
         }
       }
 
@@ -127,6 +130,7 @@ const currentYear = new Date().getFullYear();
           <a href="/#tab-projects" class="nav-tab-btn shrink-0 px-4 py-2 rounded-full text-slate-300 hover:text-white no-underline inline-block" data-target="tab-projects" data-tr="Projeler" data-en="Projects" data-ar="المشاريع">Projeler</a>
           <a href="/#tab-articles" class="nav-tab-btn shrink-0 px-4 py-2 rounded-full text-slate-300 hover:text-white no-underline inline-block" data-target="tab-articles" data-tr="Makaleler" data-en="Articles" data-ar="المقالات">Makaleler</a>
           <a href="/#tab-contact" class="nav-tab-btn shrink-0 px-4 py-2 rounded-full text-slate-300 hover:text-white no-underline inline-block" data-target="tab-contact" data-tr="İletişim" data-en="Contact" data-ar="التواصل">İletişim</a>
+          <a href="/esp32-s3/" class="nav-tab-btn shrink-0 px-4 py-2 rounded-full text-slate-300 hover:text-white no-underline inline-block" data-tr="Kartlar" data-en="Boards" data-ar="اللوحات">Kartlar</a>
         </nav>
 
         <!-- 3-Language Selector -->
@@ -213,9 +217,12 @@ const currentYear = new Date().getFullYear();
 
       tabButtons.forEach((btn) => {
         btn.addEventListener('click', (e) => {
+          const targetId = btn.getAttribute('data-target');
+          if (!targetId) return;
+
           if (window.location.pathname === '/' || window.location.pathname === '') {
             e.preventDefault();
-            switchTab(btn.getAttribute('data-target'));
+            switchTab(targetId);
           }
         });
       });
