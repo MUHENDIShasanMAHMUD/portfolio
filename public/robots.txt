@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 
+Sitemap: https://hasantechlab.com/sitemap.xml
 Sitemap: https://hasantechlab.com/sitemap-index.xml
