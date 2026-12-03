@@ -1,5 +1,6 @@
 ---
 import Layout from '../Layouts/Layout.astro';
+import Feedback from '../components/Feedback.astro';
 ---
 
 <Layout title="Hasan Mahmud — Mechatronics & Embedded Systems Engineer">
@@ -48,6 +49,26 @@ import Layout from '../Layouts/Layout.astro';
           <span data-tr="İletişime Geç" data-en="Get in Touch" data-ar="تواصل معي">İletişime Geç</span>
         </button>
       </div>
+
+      <button
+        type="button"
+        onclick="window.navigateToFeedback()"
+        aria-controls="feedback-title"
+        class="mt-4 inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-2 text-sm font-semibold text-teal-300 transition-colors hover:border-teal-500/50 hover:bg-teal-500/10"
+      >
+        <svg class="h-5 w-5 shrink-0 text-amber-300" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.539 1.118l-2.8-2.034a1 1 0 00-1.176 0l-2.8 2.034c-.783.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.719c-.783-.57-.38-1.81.588-1.81H7.03a1 1 0 00.95-.69l1.07-3.292z" />
+        </svg>
+        <span
+          class="min-w-0"
+          data-tr="Siteyi beğendiniz mi? Puan verin"
+          data-en="Enjoying the site? Leave a rating"
+          data-ar="أعجبك الموقع؟ شاركنا تقييمك"
+        >
+          Siteyi beğendiniz mi? Puan verin
+        </span>
+        <span aria-hidden="true" class="shrink-0">↓</span>
+      </button>
     </div>
 
     <!-- Infinite Auto-Moving Marquee (Claude Original Fluid Track) -->
@@ -142,6 +163,8 @@ import Layout from '../Layouts/Layout.astro';
         </div>
       </div>
     </div>
+
+    <Feedback />
   </section>
 
   <!-- ================= TAB 2: RESUME ================= -->
@@ -461,7 +484,7 @@ import Layout from '../Layouts/Layout.astro';
       <p class="text-sm text-slate-400 mt-1" data-tr="Doğrudan kanallar ve resmi sosyal medya profillerim." data-en="Direct communication channels and verified profiles." data-ar="قنوات التواصل المباشر وحساباتي الرسمية المعتمدة.">Doğrudan kanallar ve resmi sosyal medya profillerim.</p>
     </div>
 
-    <div class="grid sm:grid-cols-2 gap-4 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
       
       <!-- Email -->
       <div class="interactive-card p-5 flex items-center justify-between gap-3">
@@ -593,6 +616,42 @@ import Layout from '../Layouts/Layout.astro';
     <div class="interactive-card p-5 flex items-center gap-3 text-sm font-semibold text-slate-300">
       <span class="text-xl">📍</span>
       <span data-tr="Konum: İstanbul, Ümraniye / Türkiye" data-en="Location: Istanbul, Umraniye / Turkey" data-ar="الموقع: إسطنبول، عمرانية / تركيا">Konum: İstanbul, Ümraniye / Türkiye</span>
+    </div>
+
+    <div class="interactive-card mt-6 flex flex-col gap-4 border border-teal-500/30 bg-teal-500/5 p-5 sm:flex-row sm:items-center sm:justify-between md:p-6">
+      <div class="min-w-0 text-left rtl:text-right">
+        <h3
+          class="text-base font-bold text-white"
+          data-tr="Görüşünüz benim için değerli"
+          data-en="Your feedback matters"
+          data-ar="رأيك يهمني"
+        >
+          Görüşünüz benim için değerli
+        </h3>
+        <p
+          class="mt-1 text-sm leading-relaxed text-slate-400"
+          data-tr="Site deneyiminizi puanlayıp kısa bir yorum bırakın."
+          data-en="Rate your experience and leave a quick comment."
+          data-ar="قيّم تجربتك مع الموقع واترك تعليقاً قصيراً."
+        >
+          Site deneyiminizi puanlayıp kısa bir yorum bırakın.
+        </p>
+      </div>
+      <button
+        type="button"
+        onclick="window.navigateToFeedback()"
+        aria-controls="feedback-title"
+        class="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-500 px-5 py-3 text-sm font-bold text-slate-950 transition-colors hover:bg-teal-400 sm:w-auto"
+      >
+        <span
+          data-tr="Değerlendir ve yorum yaz"
+          data-en="Rate and leave a comment"
+          data-ar="قيّم واترك تعليقاً"
+        >
+          Değerlendir ve yorum yaz
+        </span>
+        <span aria-hidden="true">↓</span>
+      </button>
     </div>
 
   </section>

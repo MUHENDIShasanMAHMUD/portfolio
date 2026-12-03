@@ -1,0 +1,319 @@
+<section class="interactive-card p-6 md:p-8 mt-10" aria-labelledby="feedback-title">
+  <div class="max-w-3xl">
+    <h2
+      id="feedback-title"
+      class="text-xl font-extrabold text-white"
+      data-feedback-i18n="title"
+    >
+      Geri Bildirim
+    </h2>
+    <p
+      class="text-sm text-slate-400 mt-2 mb-6"
+      data-feedback-i18n="intro"
+    >
+      Bu sayfayı değerlendirin ve düşüncelerinizi paylaşın.
+    </p>
+
+    <form id="feedback-form" novalidate>
+      <fieldset class="mb-5">
+        <legend
+          id="feedback-rating-label"
+          class="text-sm font-semibold text-slate-200 mb-3"
+          data-feedback-i18n="ratingLabel"
+        >
+          Puanınız
+        </legend>
+        <div
+          id="feedback-rating-group"
+          class="flex items-center gap-0 sm:gap-2"
+          role="radiogroup"
+          aria-labelledby="feedback-rating-label"
+          dir="ltr"
+        >
+          {Array.from({ length: 5 }, (_, index) => {
+            const rating = index + 1;
+            return (
+              <label class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md focus-within:outline-none focus-within:ring-2 focus-within:ring-teal-400">
+                <input
+                  class="peer sr-only"
+                  type="radio"
+                  name="rating"
+                  value={rating}
+                  required
+                  data-feedback-rating={rating}
+                />
+                <span class="sr-only" data-feedback-rating-label={rating}></span>
+                <svg
+                  class="w-8 h-8 text-slate-600 transition-colors peer-hover:text-amber-200"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                  aria-hidden="true"
+                  data-feedback-star={rating}
+                >
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.539 1.118l-2.8-2.034a1 1 0 00-1.176 0l-2.8 2.034c-.783.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.719c-.783-.57-.38-1.81.588-1.81H7.03a1 1 0 00.95-.69l1.07-3.292z" />
+                </svg>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <div class="mb-5">
+        <label
+          for="feedback-comment"
+          class="block text-sm font-semibold text-slate-200 mb-2"
+          data-feedback-i18n="commentLabel"
+        >
+          Yorumunuz
+        </label>
+        <textarea
+          id="feedback-comment"
+          name="comment"
+          required
+          maxlength="1000"
+          rows="5"
+          class="w-full rounded-xl border border-slate-700 bg-[#090d16] px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+          data-feedback-placeholder="commentPlaceholder"
+          aria-describedby="feedback-hint feedback-counter"
+          dir="ltr"
+        ></textarea>
+        <div class="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
+          <p id="feedback-hint" data-feedback-i18n="commentHint">
+            En fazla 1000 karakter.
+          </p>
+          <p id="feedback-counter" aria-live="polite">0/1000</p>
+        </div>
+      </div>
+
+      <button
+        id="feedback-submit"
+        type="submit"
+        class="rounded-xl bg-teal-500 px-5 py-3 text-sm font-bold text-slate-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-60"
+        data-feedback-i18n="submit"
+      >
+        Gönder
+      </button>
+      <p
+        id="feedback-status"
+        class="mt-4 min-h-5 text-sm text-slate-300"
+        role="status"
+        aria-live="polite"
+        dir="ltr"
+      ></p>
+    </form>
+  </div>
+</section>
+
+<script>
+  type Language = 'tr' | 'en' | 'ar';
+  type FeedbackMessages = {
+    title: string;
+    intro: string;
+    ratingLabel: string;
+    commentLabel: string;
+    commentPlaceholder: string;
+    commentHint: string;
+    submit: string;
+    sending: string;
+    success: string;
+    ratingRequired: string;
+    commentRequired: string;
+    commentTooLong: string;
+    requestError: string;
+    networkError: string;
+    ratingOption: (rating: string) => string;
+  };
+
+  const messages = {
+    tr: {
+      title: 'Geri Bildirim',
+      intro: 'Bu sayfayı değerlendirin ve düşüncelerinizi paylaşın.',
+      ratingLabel: 'Puanınız',
+      commentLabel: 'Yorumunuz',
+      commentPlaceholder: 'Deneyiminizi veya önerinizi yazın...',
+      commentHint: 'En fazla 1000 karakter.',
+      submit: 'Gönder',
+      sending: 'Gönderiliyor...',
+      success: 'Geri bildiriminiz için teşekkürler!',
+      ratingRequired: 'Lütfen 1 ile 5 arasında bir puan seçin.',
+      commentRequired: 'Lütfen yorumunuzu yazın.',
+      commentTooLong: 'Yorumunuz en fazla 1000 karakter olabilir.',
+      requestError: 'Gönderim başarısız oldu. Lütfen daha sonra tekrar deneyin.',
+      networkError: 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.',
+      ratingOption: (rating: string) => `${rating} üzerinden 5 yıldız`,
+    },
+    en: {
+      title: 'Leave Feedback',
+      intro: 'Rate this page and share your thoughts.',
+      ratingLabel: 'Your rating',
+      commentLabel: 'Your comment',
+      commentPlaceholder: 'Share your experience or suggestion...',
+      commentHint: 'Up to 1000 characters.',
+      submit: 'Submit',
+      sending: 'Sending...',
+      success: 'Thank you for your feedback!',
+      ratingRequired: 'Please choose a rating from 1 to 5.',
+      commentRequired: 'Please enter a comment.',
+      commentTooLong: 'Your comment must be 1000 characters or fewer.',
+      requestError: 'Could not submit your feedback. Please try again later.',
+      networkError: 'Could not connect. Check your internet connection and try again.',
+      ratingOption: (rating: string) => `${rating} out of 5 stars`,
+    },
+    ar: {
+      title: 'اترك تقييمك',
+      intro: 'قيّم هذه الصفحة وشاركنا رأيك.',
+      ratingLabel: 'تقييمك',
+      commentLabel: 'تعليقك',
+      commentPlaceholder: 'شاركنا تجربتك أو اقتراحك...',
+      commentHint: 'بحد أقصى 1000 حرف.',
+      submit: 'إرسال',
+      sending: 'جارٍ الإرسال...',
+      success: 'شكراً لمشاركة تقييمك!',
+      ratingRequired: 'يرجى اختيار تقييم من 1 إلى 5.',
+      commentRequired: 'يرجى كتابة تعليقك.',
+      commentTooLong: 'يجب ألا يتجاوز تعليقك 1000 حرف.',
+      requestError: 'تعذّر إرسال تقييمك. يرجى المحاولة لاحقاً.',
+      networkError: 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.',
+      ratingOption: (rating: string) => `${rating} من 5 نجوم`,
+    },
+  } satisfies Record<Language, FeedbackMessages>;
+
+  const form = document.querySelector<HTMLFormElement>('#feedback-form');
+  const comment = document.querySelector<HTMLTextAreaElement>('#feedback-comment');
+  const submitButton = document.querySelector<HTMLButtonElement>('#feedback-submit');
+  const status = document.querySelector<HTMLParagraphElement>('#feedback-status');
+  const counter = document.querySelector<HTMLParagraphElement>('#feedback-counter');
+  const ratingGroup = document.querySelector<HTMLDivElement>('#feedback-rating-group');
+
+  function getLanguage(): Language {
+    const language = document.documentElement.lang;
+    return language === 'en' || language === 'ar' ? language : 'tr';
+  }
+
+  function translate(language: Language) {
+    const dictionary = messages[language];
+    const direction = language === 'ar' ? 'rtl' : 'ltr';
+    ratingGroup?.setAttribute('dir', direction);
+    comment?.setAttribute('dir', direction);
+    status?.setAttribute('dir', direction);
+
+    document.querySelectorAll<HTMLElement>('[data-feedback-i18n]').forEach((element) => {
+      const key = element.dataset.feedbackI18n;
+      const value = key && key in dictionary
+        ? dictionary[key as keyof FeedbackMessages]
+        : undefined;
+      if (typeof value === 'string') element.textContent = value;
+    });
+
+    document.querySelectorAll<HTMLTextAreaElement>('[data-feedback-placeholder]').forEach((element) => {
+      const key = element.dataset.feedbackPlaceholder;
+      const value = key && key in dictionary
+        ? dictionary[key as keyof FeedbackMessages]
+        : undefined;
+      if (typeof value === 'string') element.placeholder = value;
+    });
+
+    document.querySelectorAll<HTMLInputElement>('[data-feedback-rating]').forEach((input) => {
+      const rating = input.dataset.feedbackRating ?? '';
+      const label = dictionary.ratingOption(rating);
+      input.setAttribute('aria-label', label);
+      const screenReaderLabel = input.parentElement?.querySelector<HTMLElement>('[data-feedback-rating-label]');
+      if (screenReaderLabel) screenReaderLabel.textContent = label;
+    });
+
+    if (submitButton && !submitButton.disabled) {
+      submitButton.textContent = dictionary.submit;
+    }
+  }
+
+  function updateRatingStars() {
+    const selectedRating = Number(
+      form?.querySelector<HTMLInputElement>('input[name="rating"]:checked')?.value ?? 0,
+    );
+    document.querySelectorAll<SVGElement>('[data-feedback-star]').forEach((star) => {
+      const rating = Number(star.dataset.feedbackStar);
+      star.classList.toggle('text-amber-300', rating <= selectedRating);
+      star.classList.toggle('text-slate-600', rating > selectedRating);
+    });
+  }
+
+  function updateCounter() {
+    if (comment && counter) counter.textContent = `${comment.value.length}/1000`;
+  }
+
+  translate(getLanguage());
+  updateCounter();
+  updateRatingStars();
+  form?.querySelectorAll<HTMLInputElement>('input[name="rating"]').forEach((input) => {
+    input.addEventListener('change', updateRatingStars);
+  });
+  window.addEventListener('languagechange', (event) => {
+    const language = (event as CustomEvent<string>).detail;
+    if (language === 'tr' || language === 'en' || language === 'ar') translate(language);
+  });
+  new MutationObserver(() => translate(getLanguage())).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['lang'],
+  });
+
+  comment?.addEventListener('input', updateCounter);
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!form || !comment || !submitButton || !status) return;
+    if (submitButton.disabled) return;
+
+    const language = getLanguage();
+    const dictionary = messages[language];
+    const selectedRating = form.querySelector<HTMLInputElement>('input[name="rating"]:checked');
+    const trimmedComment = comment.value.trim();
+
+    if (!selectedRating) {
+      status.textContent = dictionary.ratingRequired;
+      return;
+    }
+    if (!trimmedComment) {
+      status.textContent = dictionary.commentRequired;
+      comment.focus();
+      return;
+    }
+    if (trimmedComment.length > 1000) {
+      status.textContent = dictionary.commentTooLong;
+      comment.focus();
+      return;
+    }
+
+    submitButton.disabled = true;
+    submitButton.textContent = dictionary.sending;
+    status.textContent = '';
+
+    try {
+      const response = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: Number(selectedRating.value), comment: trimmedComment }),
+      });
+
+      let result: { ok?: boolean } | null = null;
+      try {
+        result = await response.json() as { ok?: boolean };
+      } catch {
+        result = null;
+      }
+
+      if (!response.ok || result?.ok !== true) {
+        status.textContent = messages[getLanguage()].requestError;
+        return;
+      }
+
+      status.textContent = messages[getLanguage()].success;
+      form.reset();
+      updateCounter();
+    } catch {
+      status.textContent = messages[getLanguage()].networkError;
+    } finally {
+      submitButton.disabled = false;
+      submitButton.textContent = messages[getLanguage()].submit;
+    }
+  });
+</script>

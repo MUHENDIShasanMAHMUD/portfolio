@@ -181,7 +181,7 @@ const currentYear = new Date().getFullYear();
         indicator.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
       }
 
-      function switchTab(targetId) {
+      function switchTab(targetId, scrollToTop = true) {
         // إذا كان المستخدم في صفحة خارجية (مثل مقال)، ننتقل للصفحة الرئيسية مع الهاش
         if (window.location.pathname !== '/' && window.location.pathname !== '') {
           window.location.href = '/#' + targetId;
@@ -205,7 +205,7 @@ const currentYear = new Date().getFullYear();
 
         updateSlidingPill(activeBtn);
         history.replaceState(null, '', '#' + targetId);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
       function handleNavClick(e, targetId) {
@@ -227,7 +227,16 @@ const currentYear = new Date().getFullYear();
         });
       });
 
+      function navigateToFeedback() {
+        switchTab('tab-home', false);
+        document.getElementById('feedback-title')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }
+
       window.switchTab = switchTab;
+      window.navigateToFeedback = navigateToFeedback;
       window.handleNavClick = handleNavClick;
 
       window.addEventListener('resize', () => {
