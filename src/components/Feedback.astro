@@ -121,8 +121,22 @@
     commentTooLong: string;
     requestError: string;
     networkError: string;
+    limitReached: string;
+    limitReachedAfterSuccess: string;
+    limitReachedButton: string;
+    quotaUnavailable: string;
     ratingOption: (rating: string) => string;
   };
+  type FeedbackStatusKey =
+    | 'success'
+    | 'ratingRequired'
+    | 'commentRequired'
+    | 'commentTooLong'
+    | 'requestError'
+    | 'networkError'
+    | 'limitReached'
+    | 'limitReachedAfterSuccess'
+    | 'quotaUnavailable';
 
   const messages = {
     tr: {
@@ -140,6 +154,10 @@
       commentTooLong: 'Yorumunuz en fazla 1000 karakter olabilir.',
       requestError: 'Gönderim başarısız oldu. Lütfen daha sonra tekrar deneyin.',
       networkError: 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.',
+      limitReached: 'Bu cihazdan en fazla iki değerlendirme gönderebilirsiniz.',
+      limitReachedAfterSuccess: 'Teşekkürler! Bu cihaz için iki değerlendirme hakkınızı kullandınız.',
+      limitReachedButton: 'Hak doldu',
+      quotaUnavailable: 'Değerlendirme sınırı şu an doğrulanamıyor. Lütfen daha sonra tekrar deneyin.',
       ratingOption: (rating: string) => `${rating} üzerinden 5 yıldız`,
     },
     en: {
@@ -157,6 +175,10 @@
       commentTooLong: 'Your comment must be 1000 characters or fewer.',
       requestError: 'Could not submit your feedback. Please try again later.',
       networkError: 'Could not connect. Check your internet connection and try again.',
+      limitReached: 'This device can submit up to two ratings.',
+      limitReachedAfterSuccess: 'Thank you! This device has used both of its ratings.',
+      limitReachedButton: 'Limit reached',
+      quotaUnavailable: 'The rating limit cannot be verified right now. Please try again later.',
       ratingOption: (rating: string) => `${rating} out of 5 stars`,
     },
     ar: {
@@ -174,6 +196,10 @@
       commentTooLong: 'يجب ألا يتجاوز تعليقك 1000 حرف.',
       requestError: 'تعذّر إرسال تقييمك. يرجى المحاولة لاحقاً.',
       networkError: 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.',
+      limitReached: 'يمكن لهذا الجهاز إرسال تقييمين كحد أقصى.',
+      limitReachedAfterSuccess: 'شكراً لك! لقد استخدمت التقييمين المتاحين لهذا الجهاز.',
+      limitReachedButton: 'اكتمل الحد',
+      quotaUnavailable: 'تعذّر التحقق من حد التقييمات حالياً. يرجى المحاولة لاحقاً.',
       ratingOption: (rating: string) => `${rating} من 5 نجوم`,
     },
   } satisfies Record<Language, FeedbackMessages>;
@@ -184,6 +210,44 @@
   const status = document.querySelector<HTMLParagraphElement>('#feedback-status');
   const counter = document.querySelector<HTMLParagraphElement>('#feedback-counter');
   const ratingGroup = document.querySelector<HTMLDivElement>('#feedback-rating-group');
+  const DEVICE_ID_KEY = 'hasantechlab-feedback-device-id';
+  const deviceId = getDeviceId();
+  const submissionCountKey = `hasantechlab-feedback-count:${deviceId}`;
+  let localSubmissionCount = getLocalSubmissionCount();
+  let isSubmitting = false;
+  let hoverRating = 0;
+  let statusMessageKey: FeedbackStatusKey | null = null;
+
+  function getDeviceId(): string {
+    try {
+      const savedId = localStorage.getItem(DEVICE_ID_KEY);
+      if (savedId && /^[a-zA-Z0-9-]{20,100}$/.test(savedId)) return savedId;
+      const newId = crypto.randomUUID();
+      localStorage.setItem(DEVICE_ID_KEY, newId);
+      return newId;
+    } catch {
+      return 'local-storage-unavailable';
+    }
+  }
+
+  function getLocalSubmissionCount(): number {
+    try {
+      const count = Number.parseInt(localStorage.getItem(submissionCountKey) ?? '0', 10);
+      return Number.isInteger(count) ? Math.min(2, Math.max(0, count)) : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function saveLocalSubmissionCount(count: number) {
+    localSubmissionCount = Math.min(2, Math.max(0, count));
+    try {
+      localStorage.setItem(submissionCountKey, String(localSubmissionCount));
+    } catch {
+      // The server quota remains authoritative when browser storage is unavailable.
+    }
+    updateSubmitState();
+  }
 
   function getLanguage(): Language {
     const language = document.documentElement.lang;
@@ -221,13 +285,33 @@
       if (screenReaderLabel) screenReaderLabel.textContent = label;
     });
 
-    if (submitButton && !submitButton.disabled) {
-      submitButton.textContent = dictionary.submit;
+    updateSubmitState();
+    if (status && statusMessageKey) {
+      status.textContent = dictionary[statusMessageKey];
     }
   }
 
+  function setStatus(messageKey: FeedbackStatusKey | null) {
+    statusMessageKey = messageKey;
+    if (status) {
+      status.textContent = messageKey ? messages[getLanguage()][messageKey] : '';
+    }
+  }
+
+  function updateSubmitState() {
+    if (!submitButton) return;
+    const dictionary = messages[getLanguage()];
+    const limitReached = localSubmissionCount >= 2;
+    submitButton.disabled = isSubmitting || limitReached;
+    submitButton.textContent = isSubmitting
+      ? dictionary.sending
+      : limitReached
+        ? dictionary.limitReachedButton
+        : dictionary.submit;
+  }
+
   function updateRatingStars() {
-    const selectedRating = Number(
+    const selectedRating = hoverRating || Number(
       form?.querySelector<HTMLInputElement>('input[name="rating"]:checked')?.value ?? 0,
     );
     document.querySelectorAll<SVGElement>('[data-feedback-star]').forEach((star) => {
@@ -244,8 +328,18 @@
   translate(getLanguage());
   updateCounter();
   updateRatingStars();
+  updateSubmitState();
+  if (localSubmissionCount >= 2) setStatus('limitReached');
   form?.querySelectorAll<HTMLInputElement>('input[name="rating"]').forEach((input) => {
     input.addEventListener('change', updateRatingStars);
+    input.parentElement?.addEventListener('mouseenter', () => {
+      hoverRating = Number(input.value);
+      updateRatingStars();
+    });
+  });
+  ratingGroup?.addEventListener('mouseleave', () => {
+    hoverRating = 0;
+    updateRatingStars();
   });
   window.addEventListener('languagechange', (event) => {
     const language = (event as CustomEvent<string>).detail;
@@ -269,51 +363,82 @@
     const trimmedComment = comment.value.trim();
 
     if (!selectedRating) {
-      status.textContent = dictionary.ratingRequired;
+      setStatus('ratingRequired');
       return;
     }
     if (!trimmedComment) {
-      status.textContent = dictionary.commentRequired;
+      setStatus('commentRequired');
       comment.focus();
       return;
     }
     if (trimmedComment.length > 1000) {
-      status.textContent = dictionary.commentTooLong;
+      setStatus('commentTooLong');
       comment.focus();
       return;
     }
 
-    submitButton.disabled = true;
-    submitButton.textContent = dictionary.sending;
-    status.textContent = '';
+    isSubmitting = true;
+    updateSubmitState();
+    setStatus(null);
 
     try {
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const deviceScreen = `${window.screen.width}x${window.screen.height}`;
       const response = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rating: Number(selectedRating.value), comment: trimmedComment }),
+        body: JSON.stringify({
+          rating: Number(selectedRating.value),
+          comment: trimmedComment,
+          pageUrl: `${window.location.origin}${window.location.pathname}`,
+          language,
+          timezone,
+          screen: deviceScreen,
+          platform: navigator.platform || 'unknown',
+        }),
       });
 
-      let result: { ok?: boolean } | null = null;
+      let result: { ok?: boolean; error?: string; used?: number; remaining?: number } | null = null;
       try {
-        result = await response.json() as { ok?: boolean };
+        result = await response.json() as {
+          ok?: boolean;
+          error?: string;
+          used?: number;
+          remaining?: number;
+        };
       } catch {
         result = null;
       }
 
       if (!response.ok || result?.ok !== true) {
-        status.textContent = messages[getLanguage()].requestError;
+        if (result?.error === 'device_limit_reached') {
+          saveLocalSubmissionCount(2);
+          setStatus('limitReached');
+        } else if (result?.error === 'quota_unavailable') {
+          setStatus('quotaUnavailable');
+        } else {
+          setStatus('requestError');
+        }
         return;
       }
 
-      status.textContent = messages[getLanguage()].success;
+      const used = typeof result.used === 'number' && Number.isInteger(result.used)
+        ? result.used
+        : localSubmissionCount + 1;
+      const remaining = typeof result.remaining === 'number' && Number.isInteger(result.remaining)
+        ? result.remaining
+        : Math.max(0, 2 - used);
+      saveLocalSubmissionCount(used);
       form.reset();
+      hoverRating = 0;
+      updateRatingStars();
       updateCounter();
+      setStatus(remaining === 0 ? 'limitReachedAfterSuccess' : 'success');
     } catch {
-      status.textContent = messages[getLanguage()].networkError;
+      setStatus('networkError');
     } finally {
-      submitButton.disabled = false;
-      submitButton.textContent = messages[getLanguage()].submit;
+      isSubmitting = false;
+      updateSubmitState();
     }
   });
 </script>

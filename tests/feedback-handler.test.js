@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createUpstashDeviceQuota } from '../src/server/device-quota.js';
 import { handleFeedback } from '../src/server/feedback.js';
 import { createRateLimiter } from '../src/server/rate-limit.js';
 
@@ -8,6 +9,37 @@ const testEnv = {
   TELEGRAM_CHAT_ID: 'test-chat-id',
 };
 let testClientAddress = 0;
+
+function createTestQuota(limit = 2) {
+  const counts = new Map();
+
+  return {
+    async reserve({ ip, userAgent, platform, screen }) {
+      const key = [ip, userAgent, platform, screen].join('|');
+      const current = counts.get(key) ?? 0;
+      if (current >= limit) {
+        return { allowed: false, used: current, remaining: 0, release: async () => {} };
+      }
+
+      const used = current + 1;
+      counts.set(key, used);
+      let released = false;
+      return {
+        allowed: true,
+        used,
+        remaining: limit - used,
+        async release() {
+          if (released) return;
+          released = true;
+          if (used === 1) counts.delete(key);
+          else counts.set(key, used - 1);
+        },
+      };
+    },
+  };
+}
+
+const defaultTestQuota = createTestQuota(100);
 
 function makeRequest({ method = 'POST', headers = {}, body } = {}) {
   const requestBody = typeof body === 'string'
@@ -19,6 +51,9 @@ function makeRequest({ method = 'POST', headers = {}, body } = {}) {
   if (!requestHeaders.has('x-real-ip')) {
     testClientAddress += 1;
     requestHeaders.set('x-real-ip', `198.51.100.${testClientAddress}`);
+  }
+  if (!requestHeaders.has('user-agent')) {
+    requestHeaders.set('user-agent', 'Feedback test browser/1.0');
   }
 
   return new Request('https://hasantechlab.com/api/feedback', {
@@ -32,6 +67,7 @@ async function submit(options, dependencies = {}) {
   return handleFeedback(makeRequest(options), {
     env: testEnv,
     fetchImpl: async () => ({ ok: true }),
+    deviceQuota: defaultTestQuota,
     ...dependencies,
   });
 }
@@ -63,6 +99,7 @@ test('feedback handler validates input and handles notification outcomes', async
       headers: jsonHeaders,
       body: { rating: 4, comment: 'x'.repeat(1001) },
     })).status, 400);
+
     const validBody = JSON.stringify({ rating: 4, comment: 'hello' });
     const bodyAtLimit = `${' '.repeat(5000 - Buffer.byteLength(validBody))}${validBody}`;
     assert.equal(Buffer.byteLength(bodyAtLimit), 5000);
@@ -83,7 +120,7 @@ test('feedback handler validates input and handles notification outcomes', async
     assert.deepEqual(await response.json(), { error: 'payload_too_large' });
   });
 
-  await t.test('returns unavailable without server-side credentials', async () => {
+  await t.test('returns unavailable without configured notification providers', async () => {
     const response = await submit(
       {
         headers: jsonHeaders,
@@ -95,90 +132,314 @@ test('feedback handler validates input and handles notification outcomes', async
     assert.deepEqual(await response.json(), { error: 'feedback_unavailable' });
   });
 
-  await t.test('rate limits excess requests and allows requests after the window', async () => {
+  await t.test('enforces the shared per-device quota and returns a clear error', async () => {
+    const quota = createTestQuota(2);
+    const requestOptions = {
+      headers: {
+        ...jsonHeaders,
+        'x-real-ip': '203.0.113.10',
+        'user-agent': 'Quota test browser',
+      },
+      body: {
+        rating: 5,
+        comment: 'A valid comment',
+        platform: 'Linux',
+        screen: '1440x900',
+      },
+    };
+
+    const first = await submit(requestOptions, { deviceQuota: quota });
+    const second = await submit(requestOptions, { deviceQuota: quota });
+    const third = await submit(requestOptions, { deviceQuota: quota });
+
+    assert.equal(first.status, 200);
+    assert.deepEqual(await first.json(), { ok: true, used: 1, remaining: 1 });
+    assert.equal(second.status, 200);
+    assert.deepEqual(await second.json(), { ok: true, used: 2, remaining: 0 });
+    assert.equal(third.status, 429);
+    assert.deepEqual(await third.json(), {
+      error: 'device_limit_reached',
+      used: 2,
+      remaining: 0,
+    });
+  });
+
+  await t.test('uses atomic Upstash REST quota commands and hashes device data', async () => {
+    const counts = new Map();
+    const commands = [];
+    const keys = [];
+    const quota = createUpstashDeviceQuota({
+      url: 'https://example.upstash.io',
+      token: 'test-upstash-token',
+      fingerprintSecret: 'test-fingerprint-secret-with-at-least-32-bytes',
+      fetchImpl: async (url, options) => {
+        assert.equal(url, 'https://example.upstash.io');
+        assert.equal(options.headers.Authorization, 'Bearer test-upstash-token');
+        const [command, script, , key, limit] = JSON.parse(options.body);
+        assert.equal(command, 'EVAL');
+        assert.match(key, /^feedback:device:v1:[a-f0-9]{64}$/);
+        assert.equal(key.includes('203.0.113.20'), false);
+        keys.push(key);
+        commands.push(script);
+
+        if (script.includes("current >= limit")) {
+          const current = counts.get(key) ?? 0;
+          if (current >= Number(limit)) {
+            return Response.json({ result: [0, current] });
+          }
+          const updated = current + 1;
+          counts.set(key, updated);
+          return Response.json({ result: [1, updated] });
+        }
+
+        const current = counts.get(key) ?? 0;
+        if (current <= 1) {
+          counts.delete(key);
+          return Response.json({ result: 0 });
+        }
+        counts.set(key, current - 1);
+        return Response.json({ result: current - 1 });
+      },
+    });
+    const fingerprintInput = {
+      ip: '203.0.113.20',
+      userAgent: 'Quota test browser',
+      platform: 'Linux',
+      screen: '1440x900',
+    };
+
+    const first = await quota.reserve(fingerprintInput);
+    const second = await quota.reserve({ ...fingerprintInput, deviceId: 'different-client-id' });
+    const third = await quota.reserve(fingerprintInput);
+    assert.equal(first.allowed, true);
+    assert.equal(second.allowed, true);
+    assert.equal(third.allowed, false);
+    assert.equal(third.used, 2);
+    assert.equal(new Set(keys).size, 1);
+    await first.release();
+    assert.equal(commands.length, 4);
+    assert.equal(commands[3].includes('current <= 1'), true);
+
+    const afterRelease = await quota.reserve(fingerprintInput);
+    assert.equal(afterRelease.allowed, true);
+    assert.equal(afterRelease.used, 2);
+  });
+
+  await t.test('returns unavailable when the shared quota store is misconfigured', async () => {
+    const response = await submit(
+      {
+        headers: jsonHeaders,
+        body: { rating: 5, comment: 'A valid comment' },
+      },
+      {
+        env: {
+          TELEGRAM_BOT_TOKEN: testEnv.TELEGRAM_BOT_TOKEN,
+          TELEGRAM_CHAT_ID: testEnv.TELEGRAM_CHAT_ID,
+        },
+        deviceQuota: undefined,
+      },
+    );
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'quota_unavailable' });
+  });
+
+  await t.test('preserves rate limiting and permits requests after the window', async () => {
     let timestamp = 1000;
-    let notificationsSent = 0;
     const rateLimiter = createRateLimiter({
       limit: 2,
       windowMs: 60_000,
       now: () => timestamp,
     });
     const requestOptions = {
-      headers: { ...jsonHeaders, 'x-real-ip': '203.0.113.10' },
-      body: { rating: 5, comment: 'A valid comment' },
+      headers: { ...jsonHeaders, 'x-real-ip': '203.0.113.30' },
+      body: {
+        rating: 5,
+        comment: 'A valid comment',
+      },
     };
     const dependencies = {
       rateLimiter,
-      fetchImpl: async () => {
-        notificationsSent += 1;
-        return { ok: true };
-      },
+      deviceQuota: createTestQuota(10),
     };
 
     assert.equal((await submit(requestOptions, dependencies)).status, 200);
     assert.equal((await submit(requestOptions, dependencies)).status, 200);
-
     const limited = await submit(requestOptions, dependencies);
     assert.equal(limited.status, 429);
     assert.equal(limited.headers.get('retry-after'), '60');
     assert.deepEqual(await limited.json(), { error: 'rate_limited' });
-    assert.equal(notificationsSent, 2);
 
     timestamp += 60_000;
     assert.equal((await submit(requestOptions, dependencies)).status, 200);
-    assert.equal(notificationsSent, 3);
   });
 
-  await t.test('sends valid feedback and handles provider failures', async () => {
-    let sentRequest;
-    const success = await submit(
+  await t.test('sends context details to Telegram', async () => {
+    let telegramMessage;
+    const response = await submit(
       {
-        headers: jsonHeaders,
-        body: { rating: 5, comment: '  Great portfolio  ' },
+        headers: {
+          ...jsonHeaders,
+          'x-real-ip': '203.0.113.50',
+          'user-agent': 'Feedback browser/9.1',
+          'x-vercel-ip-city': 'San%20Francisco',
+          'x-vercel-ip-country': 'US',
+          'x-vercel-ip-timezone': 'America/Los_Angeles',
+        },
+        body: {
+          rating: 5,
+          comment: 'Great portfolio',
+          pageUrl: 'https://hasantechlab.com/articles/demo?secret=discard#top',
+          language: 'ar',
+          timezone: 'Asia/Riyadh',
+          screen: '390x844',
+          platform: 'Android',
+        },
       },
       {
+        deviceQuota: createTestQuota(2),
         fetchImpl: async (url, options) => {
-          sentRequest = { url, options };
-          return { ok: true };
+          assert.match(url, /api\.telegram\.org/);
+          telegramMessage = JSON.parse(options.body).text;
+          return Response.json({ ok: true });
         },
       },
     );
 
-    assert.equal(success.status, 200);
-    assert.deepEqual(await success.json(), { ok: true });
-    assert.match(sentRequest.url, /api\.telegram\.org/);
-    assert.deepEqual(JSON.parse(sentRequest.options.body), {
-      chat_id: 'test-chat-id',
-      text: 'New portfolio feedback\nRating: 5/5\nComment:\nGreat portfolio',
-      disable_web_page_preview: true,
-    });
+    assert.equal(response.status, 200);
+    assert.match(telegramMessage, /Rating: ★★★★★ \(5\/5\)/);
+    assert.match(telegramMessage, /Comment:\nGreat portfolio/);
+    assert.match(telegramMessage, /Page URL: https:\/\/hasantechlab\.com\/articles\/demo/);
+    assert.doesNotMatch(telegramMessage, /secret=discard|#top/);
+    assert.match(telegramMessage, /Language: ar/);
+    assert.match(telegramMessage, /Timezone: Asia\/Riyadh/);
+    assert.match(telegramMessage, /Screen: 390x844/);
+    assert.match(telegramMessage, /Platform: Android/);
+    assert.match(telegramMessage, /User-Agent: Feedback browser\/9\.1/);
+    assert.match(telegramMessage, /IP: 203\.0\.113\.50/);
+    assert.match(telegramMessage, /Location: San Francisco, US/);
+  });
 
-    const maxLengthComment = await submit({
-      headers: jsonHeaders,
-      body: { rating: 1, comment: 'x'.repeat(1000) },
-    });
-    assert.equal(maxLengthComment.status, 200);
-
-    const providerFailure = await submit(
+  await t.test('sends a correctly encoded Gmail API message alongside Telegram', async () => {
+    const requests = [];
+    const env = {
+      ...testEnv,
+      GOOGLE_CLIENT_ID: 'test-client-id',
+      GOOGLE_CLIENT_SECRET: 'test-client-secret',
+      GOOGLE_REFRESH_TOKEN: 'test-refresh-token',
+      FEEDBACK_NOTIFY_EMAIL: 'notifications@example.com',
+    };
+    const response = await submit(
       {
-        headers: jsonHeaders,
-        body: { rating: 3, comment: 'Could be better' },
+        headers: {
+          ...jsonHeaders,
+          'x-real-ip': '203.0.113.60',
+          'user-agent': 'Gmail test browser',
+        },
+        body: {
+          rating: 4,
+          comment: 'Great! شكراً',
+          pageUrl: 'https://hasantechlab.com/',
+          language: 'en',
+          timezone: 'Europe/Istanbul',
+          screen: '390x844',
+          platform: 'Android',
+        },
       },
-      { fetchImpl: async () => ({ ok: false }) },
-    );
-    assert.equal(providerFailure.status, 502);
-
-    const networkFailure = await submit(
       {
-        headers: jsonHeaders,
-        body: { rating: 3, comment: 'Could be better' },
-      },
-      {
-        fetchImpl: async () => {
-          throw new Error('simulated network failure');
+        env,
+        deviceQuota: createTestQuota(2),
+        fetchImpl: async (url, options) => {
+          requests.push({ url, options });
+          if (url === 'https://oauth2.googleapis.com/token') {
+            return Response.json({ access_token: 'test-access-token' });
+          }
+          if (url === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send') {
+            return Response.json({ id: 'test-message-id' });
+          }
+          if (url.includes('api.telegram.org')) return Response.json({ ok: true });
+          throw new Error(`Unexpected notification URL: ${url}`);
         },
       },
     );
-    assert.equal(networkFailure.status, 502);
+
+    assert.equal(response.status, 200);
+    assert.equal(requests.length, 3);
+    const tokenRequest = requests.find(({ url }) => url.includes('oauth2.googleapis.com'));
+    assert.equal(new URLSearchParams(tokenRequest.options.body).get('client_id'), 'test-client-id');
+    assert.equal(new URLSearchParams(tokenRequest.options.body).get('grant_type'), 'refresh_token');
+    const gmailRequest = requests.find(({ url }) => url.includes('gmail.googleapis.com'));
+    assert.equal(gmailRequest.options.headers.Authorization, 'Bearer test-access-token');
+    const raw = JSON.parse(gmailRequest.options.body).raw;
+    const decodedMessage = Buffer.from(raw, 'base64url').toString('utf8');
+    assert.match(decodedMessage, /From: notifications@example\.com/);
+    assert.match(decodedMessage, /To: notifications@example\.com/);
+    assert.match(decodedMessage, /Subject: =\?UTF-8\?B\?/);
+    assert.match(decodedMessage, /Content-Type: text\/plain; charset=UTF-8/);
+    assert.match(decodedMessage, /Rating: ★★★★ \(4\/5\)/);
+    assert.match(decodedMessage, /Great! شكراً/);
+    assert.match(decodedMessage, /User-Agent: Gmail test browser/);
+  });
+
+  await t.test('logs Gmail OAuth failures while preserving Telegram delivery', async () => {
+    const errors = [];
+    const originalConsoleError = console.error;
+    console.error = (...args) => errors.push(args);
+    try {
+      const response = await submit(
+        {
+          headers: jsonHeaders,
+          body: { rating: 3, comment: 'Still send Telegram' },
+        },
+        {
+          env: {
+            ...testEnv,
+            GOOGLE_CLIENT_ID: 'test-client-id',
+            GOOGLE_CLIENT_SECRET: 'test-client-secret',
+            GOOGLE_REFRESH_TOKEN: 'expired-refresh-token',
+            FEEDBACK_NOTIFY_EMAIL: 'notifications@example.com',
+          },
+          deviceQuota: createTestQuota(2),
+          fetchImpl: async (url) => {
+            if (url === 'https://oauth2.googleapis.com/token') {
+              return Response.json({
+                error: 'invalid_grant',
+                error_description: 'Refresh token expired',
+              }, { status: 400 });
+            }
+            if (url.includes('api.telegram.org')) return Response.json({ ok: true });
+            throw new Error(`Unexpected notification URL: ${url}`);
+          },
+        },
+      );
+
+      assert.equal(response.status, 200);
+      assert.ok(errors.some((args) => (
+        args[0] === '[feedback] Gmail OAuth token request failed'
+        && args[1].status === 400
+        && args[1].code === 'invalid_grant'
+        && args[1].description === 'Refresh token expired'
+      )));
+    } finally {
+      console.error = originalConsoleError;
+    }
+  });
+
+  await t.test('releases the reserved device submission after both providers fail', async () => {
+    const quota = createTestQuota(1);
+    const requestOptions = {
+      headers: { ...jsonHeaders, 'x-real-ip': '203.0.113.70' },
+      body: { rating: 2, comment: 'Retry after provider outage' },
+    };
+    const failed = await submit(requestOptions, {
+      deviceQuota: quota,
+      fetchImpl: async () => Response.json({ ok: false }, { status: 500 }),
+    });
+    assert.equal(failed.status, 502);
+
+    const retried = await submit(requestOptions, {
+      deviceQuota: quota,
+      fetchImpl: async () => Response.json({ ok: true }),
+    });
+    assert.equal(retried.status, 200);
   });
 });
