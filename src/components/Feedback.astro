@@ -29,6 +29,7 @@
           role="radiogroup"
           aria-labelledby="feedback-rating-label"
           dir="ltr"
+          style="direction: ltr; unicode-bidi: isolate;"
         >
           {Array.from({ length: 5 }, (_, index) => {
             const rating = index + 1;
@@ -115,7 +116,13 @@
           </p>
           <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <p id="feedback-average" class="text-2xl font-extrabold text-white">0.0 / 5</p>
-            <p id="feedback-summary-stars" class="text-lg tracking-wide text-amber-300" role="img"></p>
+            <p
+              id="feedback-summary-stars"
+              class="text-left text-lg tracking-wide text-amber-300"
+              role="img"
+              dir="ltr"
+              style="direction: ltr; unicode-bidi: isolate;"
+            ></p>
           </div>
         </div>
         <p id="feedback-review-count" class="text-sm text-slate-300" aria-live="polite"></p>
@@ -139,6 +146,7 @@
     commentHint: string;
     submit: string;
     sending: string;
+    checkingQuota: string;
     success: string;
     ratingRequired: string;
     commentRequired: string;
@@ -187,6 +195,7 @@
       commentHint: 'En fazla 1000 karakter.',
       submit: 'Gönder',
       sending: 'Gönderiliyor...',
+      checkingQuota: 'Gönderim sınırı kontrol ediliyor...',
       success: 'Değerlendirmeniz gönderildi; incelemeden sonra yayınlanacak.',
       ratingRequired: 'Lütfen 1 ile 5 arasında bir puan seçin.',
       commentRequired: 'Lütfen yorumunuzu yazın.',
@@ -214,6 +223,7 @@
       commentHint: 'Up to 1000 characters.',
       submit: 'Submit',
       sending: 'Sending...',
+      checkingQuota: 'Checking the submission limit...',
       success: 'Your rating was submitted and will appear after moderation.',
       ratingRequired: 'Please choose a rating from 1 to 5.',
       commentRequired: 'Please enter a comment.',
@@ -241,6 +251,7 @@
       commentHint: 'بحد أقصى 1000 حرف.',
       submit: 'إرسال',
       sending: 'جارٍ الإرسال...',
+      checkingQuota: 'جارٍ التحقق من حد الإرسال...',
       success: 'تم إرسال تقييمك، وسيظهر بعد مراجعته.',
       ratingRequired: 'يرجى اختيار تقييم من 1 إلى 5.',
       commentRequired: 'يرجى كتابة تعليقك.',
@@ -280,6 +291,8 @@
   let hoverRating = 0;
   let statusMessageKey: FeedbackStatusKey | null = null;
   let publicFeedback: PublicFeedback | null = null;
+  let isQuotaReady = false;
+  let serverQuotaReached = false;
 
   function getDeviceId(): string {
     try {
@@ -302,6 +315,13 @@
     }
   }
 
+  function getDeviceQuotaDetails() {
+    return {
+      screen: `${window.screen.width}x${window.screen.height}`,
+      platform: navigator.platform || 'unknown',
+    };
+  }
+
   function saveLocalSubmissionCount(count: number) {
     localSubmissionCount = Math.min(2, Math.max(0, count));
     try {
@@ -320,7 +340,6 @@
   function translate(language: Language) {
     const dictionary = messages[language];
     const direction = language === 'ar' ? 'rtl' : 'ltr';
-    ratingGroup?.setAttribute('dir', direction);
     comment?.setAttribute('dir', direction);
     status?.setAttribute('dir', direction);
 
@@ -372,11 +391,15 @@
     const roundedRating = Math.max(0, Math.min(5, Math.round(publicFeedback.average)));
     publicReviews.hidden = false;
     publicReviews.dir = direction;
+    ratingGroup?.setAttribute('dir', 'ltr');
     averageElement.textContent = `${new Intl.NumberFormat(language, {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     }).format(publicFeedback.average)} / 5`;
     summaryStars.textContent = `${'★'.repeat(roundedRating)}${'☆'.repeat(5 - roundedRating)}`;
+    summaryStars.dir = 'ltr';
+    summaryStars.style.direction = 'ltr';
+    summaryStars.style.unicodeBidi = 'isolate';
     summaryStars.setAttribute('aria-label', dictionary.ratingOption(String(roundedRating)));
     reviewCount.textContent = dictionary.reviewsCount(publicFeedback.count);
     reviewList.replaceChildren();
@@ -387,24 +410,67 @@
       card.dir = review.lang === 'ar' ? 'rtl' : 'ltr';
 
       const stars = document.createElement('p');
-      stars.className = 'mb-2 text-sm tracking-wide text-amber-300';
+      stars.className = 'mb-2 text-left text-sm tracking-wide text-amber-300';
       stars.textContent = `${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}`;
+      stars.dir = 'ltr';
+      stars.style.direction = 'ltr';
+      stars.style.unicodeBidi = 'isolate';
       stars.setAttribute('role', 'img');
       stars.setAttribute('aria-label', messages[review.lang].ratingOption(String(review.rating)));
 
       const text = document.createElement('p');
       text.className = 'whitespace-pre-wrap break-words text-sm leading-6 text-slate-200';
       text.textContent = review.comment;
+      text.dir = review.lang === 'ar' ? 'rtl' : 'ltr';
 
       const date = document.createElement('time');
       const createdAt = new Date(review.createdAt);
-      date.className = 'mt-3 block text-xs text-slate-500';
+      date.className = 'mt-3 block text-left text-xs text-slate-500';
       date.dateTime = review.createdAt;
-      date.textContent = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(createdAt);
+      date.dir = 'ltr';
+      date.style.direction = 'ltr';
+      date.style.unicodeBidi = 'isolate';
+      date.textContent = new Intl.DateTimeFormat(language, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(createdAt);
 
       card.append(stars, text, date);
       reviewList.append(card);
     });
+  }
+
+  async function loadDeviceQuotaStatus() {
+    try {
+      const response = await fetch('/api/feedback-quota', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getDeviceQuotaDetails()),
+      });
+      if (!response.ok) {
+        throw new Error(`Device quota status request failed (HTTP ${response.status}).`);
+      }
+      const result = await response.json() as { used?: number; remaining?: number };
+      if (
+        !Number.isInteger(result.used)
+        || !Number.isInteger(result.remaining)
+        || (result.used ?? -1) < 0
+        || (result.remaining ?? -1) < 0
+      ) {
+        throw new Error('Device quota status response has an invalid shape.');
+      }
+      serverQuotaReached = result.remaining === 0;
+      isQuotaReady = true;
+      saveLocalSubmissionCount(result.used ?? 0);
+      setStatus(serverQuotaReached ? 'limitReached' : null);
+    } catch (error) {
+      console.error('[feedback] Could not load device quota status.', error);
+      serverQuotaReached = false;
+      isQuotaReady = true;
+      setStatus('quotaUnavailable');
+      updateSubmitState();
+    }
   }
 
   async function loadPublicFeedback() {
@@ -453,11 +519,12 @@
   function updateSubmitState() {
     if (!submitButton) return;
     const dictionary = messages[getLanguage()];
-    const limitReached = localSubmissionCount >= 2;
-    submitButton.disabled = isSubmitting || limitReached;
+    submitButton.disabled = isSubmitting || !isQuotaReady || serverQuotaReached;
     submitButton.textContent = isSubmitting
       ? dictionary.sending
-      : limitReached
+      : !isQuotaReady
+        ? dictionary.checkingQuota
+        : serverQuotaReached
         ? dictionary.limitReachedButton
         : dictionary.submit;
   }
@@ -479,10 +546,10 @@
 
   translate(getLanguage());
   void loadPublicFeedback();
+  void loadDeviceQuotaStatus();
   updateCounter();
   updateRatingStars();
   updateSubmitState();
-  if (localSubmissionCount >= 2) setStatus('limitReached');
   form?.querySelectorAll<HTMLInputElement>('input[name="rating"]').forEach((input) => {
     input.addEventListener('change', updateRatingStars);
     input.parentElement?.addEventListener('mouseenter', () => {
@@ -536,7 +603,6 @@
 
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const deviceScreen = `${window.screen.width}x${window.screen.height}`;
       const response = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -546,8 +612,7 @@
           pageUrl: `${window.location.origin}${window.location.pathname}`,
           language,
           timezone,
-          screen: deviceScreen,
-          platform: navigator.platform || 'unknown',
+          ...getDeviceQuotaDetails(),
         }),
       });
 
@@ -565,7 +630,9 @@
 
       if (!response.ok || result?.ok !== true) {
         if (result?.error === 'device_limit_reached') {
-          saveLocalSubmissionCount(2);
+          serverQuotaReached = true;
+          isQuotaReady = true;
+          saveLocalSubmissionCount(result.used ?? 2);
           setStatus('limitReached');
         } else if (result?.error === 'quota_unavailable') {
           setStatus('quotaUnavailable');
@@ -581,6 +648,8 @@
       const remaining = typeof result.remaining === 'number' && Number.isInteger(result.remaining)
         ? result.remaining
         : Math.max(0, 2 - used);
+      isQuotaReady = true;
+      serverQuotaReached = remaining === 0;
       saveLocalSubmissionCount(used);
       form.reset();
       hoverRating = 0;

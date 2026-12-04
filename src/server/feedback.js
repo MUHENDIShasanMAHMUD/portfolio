@@ -5,7 +5,9 @@ import { createRateLimiter } from './rate-limit.js';
 
 const MAX_COMMENT_LENGTH = 1000;
 const MAX_BODY_BYTES = 5000;
+const MAX_QUOTA_BODY_BYTES = 1000;
 const feedbackRateLimiter = createRateLimiter();
+const feedbackQuotaRateLimiter = createRateLimiter({ limit: 30, windowMs: 15 * 60 * 1000 });
 const GMAIL_ENV_KEYS = [
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
@@ -87,6 +89,26 @@ function getRequestContext(request, payload) {
     ip: cleanText(getClientIp(request), 128),
     location: getLocation(request),
   };
+}
+
+function getDeviceQuotaInput(request, payload) {
+  return {
+    ip: cleanText(getClientIp(request), 128),
+    userAgent: cleanText(request.headers.get('user-agent'), 1000),
+    platform: cleanText(payload.platform, 120),
+    screen: cleanText(payload.screen, 40),
+  };
+}
+
+function createFeedbackDeviceQuota(env, fetchImpl) {
+  return createUpstashDeviceQuota({
+    url: env.UPSTASH_REDIS_REST_URL,
+    token: env.UPSTASH_REDIS_REST_TOKEN,
+    fingerprintSecret: env.FEEDBACK_FINGERPRINT_SECRET,
+    unlimitedDeviceHashes: env.UNLIMITED_DEVICE_HASHES,
+    fetchImpl,
+    limit: 2,
+  });
 }
 
 function formatNotification(rating, comment, context) {
@@ -372,13 +394,7 @@ export async function handleFeedback(
   let quota = deviceQuota;
   if (!quota) {
     try {
-      quota = createUpstashDeviceQuota({
-        url: env.UPSTASH_REDIS_REST_URL,
-        token: env.UPSTASH_REDIS_REST_TOKEN,
-        fingerprintSecret: env.FEEDBACK_FINGERPRINT_SECRET,
-        fetchImpl,
-        limit: 2,
-      });
+      quota = createFeedbackDeviceQuota(env, fetchImpl);
     } catch (error) {
       console.error('[feedback] Shared device quota is unavailable:', cleanText(error?.message, 300));
       return jsonResponse(503, { error: 'quota_unavailable' });
@@ -386,14 +402,10 @@ export async function handleFeedback(
   }
 
   const context = getRequestContext(request, payload);
+  const quotaInput = getDeviceQuotaInput(request, payload);
   let reservation;
   try {
-    reservation = await quota.reserve({
-      ip: context.ip,
-      userAgent: context.userAgent,
-      platform: context.platform,
-      screen: context.screen,
-    });
+    reservation = await quota.reserve(quotaInput);
   } catch (error) {
     console.error('[feedback] Shared device quota request failed:', cleanText(error?.message, 300));
     return jsonResponse(503, { error: 'quota_unavailable' });
@@ -464,6 +476,72 @@ export async function handleFeedback(
     used: reservation.used,
     remaining: reservation.remaining,
   });
+}
+
+export async function handleFeedbackQuota(
+  request,
+  {
+    env = processEnv,
+    fetchImpl = globalThis.fetch,
+    rateLimiter = feedbackQuotaRateLimiter,
+    deviceQuota,
+  } = {},
+) {
+  if (request.method !== 'POST') {
+    return jsonResponse(405, { error: 'method_not_allowed' });
+  }
+  const contentType = (request.headers.get('content-type') ?? '')
+    .split(';', 1)[0]
+    .trim()
+    .toLowerCase();
+  if (contentType !== 'application/json') {
+    return jsonResponse(415, { error: 'unsupported_media_type' });
+  }
+
+  const rateLimit = rateLimiter(getClientIp(request) || 'unknown');
+  if (!rateLimit.allowed) {
+    const response = jsonResponse(429, { error: 'rate_limited' });
+    response.headers.set('Retry-After', String(rateLimit.retryAfter));
+    return response;
+  }
+
+  let rawBody;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return jsonResponse(400, { error: 'invalid_body' });
+  }
+  if (Buffer.byteLength(rawBody, 'utf8') > MAX_QUOTA_BODY_BYTES) {
+    return jsonResponse(413, { error: 'payload_too_large' });
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return jsonResponse(400, { error: 'invalid_json' });
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return jsonResponse(400, { error: 'invalid_payload' });
+  }
+
+  let quota = deviceQuota;
+  if (!quota) {
+    try {
+      quota = createFeedbackDeviceQuota(env, fetchImpl);
+    } catch (error) {
+      console.error('[feedback] Shared device quota is unavailable:', cleanText(error?.message, 300));
+      return jsonResponse(503, { error: 'quota_unavailable' });
+    }
+  }
+
+  try {
+    const status = await quota.getStatus(getDeviceQuotaInput(request, payload));
+    return jsonResponse(200, status);
+  } catch (error) {
+    console.error('[feedback] Shared device quota status request failed:', cleanText(error?.message, 300));
+    return jsonResponse(503, { error: 'quota_unavailable' });
+  }
 }
 
 export async function handleFeedbackGet(

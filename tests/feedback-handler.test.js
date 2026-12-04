@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
 import { createUpstashDeviceQuota } from '../src/server/device-quota.js';
-import { handleFeedback } from '../src/server/feedback.js';
+import { handleFeedback, handleFeedbackQuota } from '../src/server/feedback.js';
 import { createRateLimiter } from '../src/server/rate-limit.js';
 
 const testEnv = {
@@ -184,9 +185,18 @@ test('feedback handler validates input and handles notification outcomes', async
       },
     };
 
-    const first = await submit(requestOptions, { deviceQuota: quota });
-    const second = await submit(requestOptions, { deviceQuota: quota });
-    const third = await submit(requestOptions, { deviceQuota: quota });
+    const first = await submit({
+      ...requestOptions,
+      body: { ...requestOptions.body, localSubmissionCount: 0 },
+    }, { deviceQuota: quota });
+    const second = await submit({
+      ...requestOptions,
+      body: { ...requestOptions.body, localSubmissionCount: 1 },
+    }, { deviceQuota: quota });
+    const third = await submit({
+      ...requestOptions,
+      body: { ...requestOptions.body, localSubmissionCount: 0 },
+    }, { deviceQuota: quota });
 
     assert.equal(first.status, 200);
     assert.deepEqual(await first.json(), { ok: true, used: 1, remaining: 1 });
@@ -249,30 +259,38 @@ test('feedback handler validates input and handles notification outcomes', async
       fetchImpl: async (url, options) => {
         assert.equal(url, 'https://example.upstash.io');
         assert.equal(options.headers.Authorization, 'Bearer test-upstash-token');
-        const [command, script, , key, limit] = JSON.parse(options.body);
+        const [command, script, keyCount, legacyKey, stableKey, limit] = JSON.parse(options.body);
         assert.equal(command, 'EVAL');
-        assert.match(key, /^feedback:device:v1:[a-f0-9]{64}$/);
-        assert.equal(key.includes('203.0.113.20'), false);
-        keys.push(key);
+        assert.equal(keyCount, '2');
+        assert.match(legacyKey, /^feedback:device:v1:[a-f0-9]{64}$/);
+        assert.match(stableKey, /^feedback:device:v2:[a-f0-9]{64}$/);
+        assert.equal(legacyKey.includes('203.0.113.20'), false);
+        assert.equal(stableKey.includes('203.0.113.20'), false);
+        keys.push(`${legacyKey}|${stableKey}`);
         commands.push(script);
 
         if (script.includes("current >= limit")) {
-          const current = counts.get(key) ?? 0;
+          const current = Math.max(counts.get(legacyKey) ?? 0, counts.get(stableKey) ?? 0);
           if (current >= Number(limit)) {
             return Response.json({ result: [0, current] });
           }
-          const updated = current + 1;
-          counts.set(key, updated);
-          return Response.json({ result: [1, updated] });
+          const updatedLegacy = (counts.get(legacyKey) ?? 0) + 1;
+          const updatedStable = (counts.get(stableKey) ?? 0) + 1;
+          counts.set(legacyKey, updatedLegacy);
+          counts.set(stableKey, updatedStable);
+          return Response.json({ result: [1, Math.max(updatedLegacy, updatedStable)] });
         }
 
-        const current = counts.get(key) ?? 0;
-        if (current <= 1) {
-          counts.delete(key);
-          return Response.json({ result: 0 });
-        }
-        counts.set(key, current - 1);
-        return Response.json({ result: current - 1 });
+        const releasedCounts = [legacyKey, stableKey].map((key) => {
+          const current = counts.get(key) ?? 0;
+          if (current <= 1) {
+            counts.delete(key);
+            return 0;
+          }
+          counts.set(key, current - 1);
+          return current - 1;
+        });
+        return Response.json({ result: Math.max(...releasedCounts) });
       },
     });
     const fingerprintInput = {
@@ -283,13 +301,18 @@ test('feedback handler validates input and handles notification outcomes', async
     };
 
     const first = await quota.reserve(fingerprintInput);
-    const second = await quota.reserve({ ...fingerprintInput, deviceId: 'different-client-id' });
+    const second = await quota.reserve({
+      ...fingerprintInput,
+      platform: 'Changed platform',
+      screen: '800x600',
+    });
     const third = await quota.reserve(fingerprintInput);
     assert.equal(first.allowed, true);
     assert.equal(second.allowed, true);
     assert.equal(third.allowed, false);
     assert.equal(third.used, 2);
-    assert.equal(new Set(keys).size, 1);
+    assert.equal(new Set(keys.map((key) => key.split('|')[0])).size, 2);
+    assert.equal(new Set(keys.map((key) => key.split('|')[1])).size, 1);
     await first.release();
     assert.equal(commands.length, 4);
     assert.equal(commands[3].includes('current <= 1'), true);
@@ -297,6 +320,113 @@ test('feedback handler validates input and handles notification outcomes', async
     const afterRelease = await quota.reserve(fingerprintInput);
     assert.equal(afterRelease.allowed, true);
     assert.equal(afterRelease.used, 2);
+  });
+
+  await t.test('reads quota status from Redis without consuming a submission', async () => {
+    const device = {
+      ip: '203.0.113.80',
+      userAgent: 'Quota status browser',
+      platform: 'Linux',
+      screen: '1440x900',
+    };
+    const secret = 'test-fingerprint-secret-with-at-least-32-bytes';
+    const legacyFingerprint = createHmac('sha256', secret)
+      .update(JSON.stringify([device.ip, device.userAgent, device.platform, device.screen]))
+      .digest('hex');
+    const stableFingerprint = createHmac('sha256', secret)
+      .update(JSON.stringify([device.ip, device.userAgent]))
+      .digest('hex');
+    const redisCommands = [];
+    const quota = createUpstashDeviceQuota({
+      url: 'https://example.upstash.io',
+      token: 'test-upstash-token',
+      fingerprintSecret: secret,
+      fetchImpl: async (_url, options) => {
+        const redisCommand = JSON.parse(options.body);
+        redisCommands.push(redisCommand);
+        return Response.json({
+          result: redisCommand[1].endsWith(legacyFingerprint) ? '1' : '2',
+        });
+      },
+    });
+
+    assert.deepEqual(await quota.getStatus(device), { used: 2, remaining: 0 });
+    assert.deepEqual(redisCommands.sort((left, right) => left[1].localeCompare(right[1])), [
+      ['GET', `feedback:device:v1:${legacyFingerprint}`],
+      ['GET', `feedback:device:v2:${stableFingerprint}`],
+    ]);
+  });
+
+  await t.test('supports explicit unlimited HMAC fingerprints without changing ordinary devices', async () => {
+    const device = {
+      ip: '203.0.113.81',
+      userAgent: 'Exempt test browser',
+      platform: 'Linux',
+      screen: '1440x900',
+    };
+    const secret = 'test-fingerprint-secret-with-at-least-32-bytes';
+    const fingerprint = createHmac('sha256', secret)
+      .update(JSON.stringify([device.ip, device.userAgent, device.platform, device.screen]))
+      .digest('hex');
+    let redisCalls = 0;
+    const quota = createUpstashDeviceQuota({
+      url: 'https://example.upstash.io',
+      token: 'test-upstash-token',
+      fingerprintSecret: secret,
+      unlimitedDeviceHashes: fingerprint.toUpperCase(),
+      fetchImpl: async () => {
+        redisCalls += 1;
+        throw new Error('Allowlisted device must not consume Redis quota.');
+      },
+    });
+
+    assert.deepEqual(await quota.getStatus(device), { used: 0, remaining: 2 });
+    const reservation = await quota.reserve(device);
+    assert.equal(reservation.allowed, true);
+    assert.equal(reservation.used, 0);
+    assert.equal(reservation.remaining, 2);
+    assert.equal(redisCalls, 0);
+    assert.throws(() => createUpstashDeviceQuota({
+      url: 'https://example.upstash.io',
+      token: 'test-upstash-token',
+      fingerprintSecret: secret,
+      unlimitedDeviceHashes: 'not-a-hash',
+    }), /64-character hexadecimal hashes/);
+  });
+
+  await t.test('serves the authoritative quota status without trusting client counters', async () => {
+    let receivedDevice;
+    const response = await handleFeedbackQuota(new Request('https://hasantechlab.com/api/feedback-quota', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-real-ip': '203.0.113.82',
+        'user-agent': 'Quota status browser',
+      },
+      body: JSON.stringify({
+        platform: 'Linux',
+        screen: '1440x900',
+        localSubmissionCount: 0,
+      }),
+    }), {
+      deviceQuota: {
+        async getStatus(device) {
+          receivedDevice = device;
+          return { used: 2, remaining: 0 };
+        },
+      },
+      rateLimiter: () => ({ allowed: true, retryAfter: 0 }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(receivedDevice, {
+      ip: '203.0.113.82',
+      userAgent: 'Quota status browser',
+      platform: 'Linux',
+      screen: '1440x900',
+    });
+    assert.deepEqual(await response.json(), { used: 2, remaining: 0 });
   });
 
   await t.test('returns unavailable when the shared quota store is misconfigured', async () => {
