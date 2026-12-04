@@ -151,7 +151,7 @@
     quotaUnavailable: string;
     summaryLabel: string;
     reviewsTitle: string;
-    reviewsCount: (count: string) => string;
+    reviewsCount: (count: number) => string;
     ratingOption: (rating: string) => string;
   };
   type PublicReview = {
@@ -193,13 +193,16 @@
       commentTooLong: 'Yorumunuz en fazla 1000 karakter olabilir.',
       requestError: 'Gönderim başarısız oldu. Lütfen daha sonra tekrar deneyin.',
       networkError: 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.',
-      limitReached: 'Bu cihazdan en fazla iki değerlendirme gönderebilirsiniz.',
-      limitReachedAfterSuccess: 'Değerlendirmeniz gönderildi ve incelemeden sonra yayınlanacak. Bu cihazın değerlendirme hakkı doldu.',
-      limitReachedButton: 'Hak doldu',
+      limitReached: 'Bu cihaz için değerlendirme hakkınız doldu. Desteğiniz için teşekkürler.',
+      limitReachedAfterSuccess: 'Değerlendirmeniz gönderildi; incelemeden sonra yayınlanacak. Bu cihaz için değerlendirme hakkınız doldu. Desteğiniz için teşekkürler.',
+      limitReachedButton: 'Limit doldu',
       quotaUnavailable: 'Değerlendirme sınırı şu an doğrulanamıyor. Lütfen daha sonra tekrar deneyin.',
       summaryLabel: 'Genel değerlendirme',
       reviewsTitle: 'Onaylanan yorumlar',
-      reviewsCount: (count: string) => `${count} onaylı değerlendirme`,
+      reviewsCount: (count: number) => {
+        const formattedCount = new Intl.NumberFormat('tr').format(count);
+        return count === 1 ? '1 onaylı değerlendirme' : `${formattedCount} onaylı değerlendirme`;
+      },
       ratingOption: (rating: string) => `${rating} üzerinden 5 yıldız`,
     },
     en: {
@@ -217,13 +220,16 @@
       commentTooLong: 'Your comment must be 1000 characters or fewer.',
       requestError: 'Could not submit your feedback. Please try again later.',
       networkError: 'Could not connect. Check your internet connection and try again.',
-      limitReached: 'This device can submit up to two ratings.',
-      limitReachedAfterSuccess: 'Your rating was submitted and will appear after moderation. This device has used both of its ratings.',
+      limitReached: 'You have reached the submission limit for this device. Thank you for your feedback.',
+      limitReachedAfterSuccess: 'Your rating was submitted and will appear after moderation. You have reached the submission limit for this device. Thank you for your feedback.',
       limitReachedButton: 'Limit reached',
       quotaUnavailable: 'The rating limit cannot be verified right now. Please try again later.',
       summaryLabel: 'Overall rating',
       reviewsTitle: 'Approved reviews',
-      reviewsCount: (count: string) => `${count} approved ratings`,
+      reviewsCount: (count: number) => {
+        const formattedCount = new Intl.NumberFormat('en').format(count);
+        return count === 1 ? '1 approved review' : `${formattedCount} approved reviews`;
+      },
       ratingOption: (rating: string) => `${rating} out of 5 stars`,
     },
     ar: {
@@ -241,13 +247,16 @@
       commentTooLong: 'يجب ألا يتجاوز تعليقك 1000 حرف.',
       requestError: 'تعذّر إرسال تقييمك. يرجى المحاولة لاحقاً.',
       networkError: 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.',
-      limitReached: 'يمكن لهذا الجهاز إرسال تقييمين كحد أقصى.',
-      limitReachedAfterSuccess: 'تم إرسال تقييمك وسيظهر بعد مراجعته. لقد استنفدت تقييمَي هذا الجهاز.',
+      limitReached: 'لقد استنفدت الحد المسموح للتقييم من هذا الجهاز. شكراً لمشاركتك.',
+      limitReachedAfterSuccess: 'تم إرسال تقييمك وسيظهر بعد مراجعته. لقد استنفدت الحد المسموح للتقييم من هذا الجهاز. شكراً لمشاركتك.',
       limitReachedButton: 'اكتمل الحد',
       quotaUnavailable: 'تعذّر التحقق من حد التقييمات حالياً. يرجى المحاولة لاحقاً.',
       summaryLabel: 'التقييم العام',
       reviewsTitle: 'التعليقات المعتمدة',
-      reviewsCount: (count: string) => `${count} تقييمات معتمدة`,
+      reviewsCount: (count: number) => {
+        const formattedCount = new Intl.NumberFormat('ar').format(count);
+        return count === 1 ? 'تقييم معتمد واحد' : `${formattedCount} تقييمات معتمدة`;
+      },
       ratingOption: (rating: string) => `${rating} من 5 نجوم`,
     },
   } satisfies Record<Language, FeedbackMessages>;
@@ -369,7 +378,7 @@
     }).format(publicFeedback.average)} / 5`;
     summaryStars.textContent = `${'★'.repeat(roundedRating)}${'☆'.repeat(5 - roundedRating)}`;
     summaryStars.setAttribute('aria-label', dictionary.ratingOption(String(roundedRating)));
-    reviewCount.textContent = dictionary.reviewsCount(new Intl.NumberFormat(language).format(publicFeedback.count));
+    reviewCount.textContent = dictionary.reviewsCount(publicFeedback.count);
     reviewList.replaceChildren();
 
     publicFeedback.reviews.forEach((review) => {
