@@ -10,6 +10,41 @@ const testEnv = {
 };
 let testClientAddress = 0;
 
+function createTestFeedbackStore() {
+  const pending = new Map();
+  const approved = [];
+  let sum = 0;
+  return {
+    pending,
+    async savePending(review) {
+      pending.set(review.id, review);
+    },
+    async getPending(id) {
+      return pending.get(id) ?? null;
+    },
+    async approve(id) {
+      const review = pending.get(id);
+      if (!review) return null;
+      pending.delete(id);
+      approved.unshift(review);
+      sum += review.rating;
+      return review;
+    },
+    async reject(id) {
+      return pending.delete(id);
+    },
+    async getPublicFeedback() {
+      return {
+        average: approved.length ? Number((sum / approved.length).toFixed(1)) : 0,
+        count: approved.length,
+        reviews: approved.slice(0, 6),
+      };
+    },
+  };
+}
+
+const defaultTestFeedbackStore = createTestFeedbackStore();
+
 function createTestQuota(limit = 2) {
   const counts = new Map();
 
@@ -66,8 +101,9 @@ function makeRequest({ method = 'POST', headers = {}, body } = {}) {
 async function submit(options, dependencies = {}) {
   return handleFeedback(makeRequest(options), {
     env: testEnv,
-    fetchImpl: async () => ({ ok: true }),
+    fetchImpl: async () => Response.json({ ok: true }),
     deviceQuota: defaultTestQuota,
+    feedbackStore: defaultTestFeedbackStore,
     ...dependencies,
   });
 }
@@ -162,6 +198,44 @@ test('feedback handler validates input and handles notification outcomes', async
       used: 2,
       remaining: 0,
     });
+  });
+
+  await t.test('stores only safe pending review fields and sends moderation buttons', async () => {
+    const feedbackStore = createTestFeedbackStore();
+    let telegramPayload;
+    const response = await submit(
+      {
+        headers: {
+          ...jsonHeaders,
+          'x-real-ip': '203.0.113.11',
+          'user-agent': 'Private browser identifier',
+        },
+        body: { rating: 4, comment: 'Safe public comment', language: 'ar' },
+      },
+      {
+        feedbackStore,
+        deviceQuota: createTestQuota(2),
+        fetchImpl: async (_url, options) => {
+          telegramPayload = JSON.parse(options.body);
+          return Response.json({ ok: true });
+        },
+      },
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(feedbackStore.pending.size, 1);
+    const [review] = feedbackStore.pending.values();
+    assert.deepEqual(Object.keys(review).sort(), ['comment', 'createdAt', 'id', 'lang', 'rating']);
+    assert.equal(review.rating, 4);
+    assert.equal(review.comment, 'Safe public comment');
+    assert.equal(review.lang, 'ar');
+    assert.match(review.id, /^[0-9a-f-]{36}$/);
+    assert.equal(Number.isNaN(Date.parse(review.createdAt)), false);
+    assert.doesNotMatch(JSON.stringify(review), /203\.0\.113\.11|Private browser identifier/);
+    assert.deepEqual(telegramPayload.reply_markup.inline_keyboard, [[
+      { text: '✅ نشر في الموقع', callback_data: `approve:${review.id}` },
+      { text: '🗑️ حذف', callback_data: `reject:${review.id}` },
+    ]]);
   });
 
   await t.test('uses atomic Upstash REST quota commands and hashes device data', async () => {
@@ -275,6 +349,7 @@ test('feedback handler validates input and handles notification outcomes', async
 
   await t.test('sends context details to Telegram', async () => {
     let telegramMessage;
+    let telegramPayload;
     const response = await submit(
       {
         headers: {
@@ -299,7 +374,8 @@ test('feedback handler validates input and handles notification outcomes', async
         deviceQuota: createTestQuota(2),
         fetchImpl: async (url, options) => {
           assert.match(url, /api\.telegram\.org/);
-          telegramMessage = JSON.parse(options.body).text;
+          telegramPayload = JSON.parse(options.body);
+          telegramMessage = telegramPayload.text;
           return Response.json({ ok: true });
         },
       },
@@ -317,6 +393,7 @@ test('feedback handler validates input and handles notification outcomes', async
     assert.match(telegramMessage, /User-Agent: Feedback browser\/9\.1/);
     assert.match(telegramMessage, /IP: 203\.0\.113\.50/);
     assert.match(telegramMessage, /Location: San Francisco, US/);
+    assert.equal(telegramPayload.reply_markup.inline_keyboard[0].length, 2);
   });
 
   await t.test('sends a correctly encoded Gmail API message alongside Telegram', async () => {

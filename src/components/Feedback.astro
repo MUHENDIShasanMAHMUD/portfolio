@@ -14,6 +14,30 @@
       Bu sayfayı değerlendirin ve düşüncelerinizi paylaşın.
     </p>
 
+    <section
+      id="feedback-public-reviews"
+      class="mb-8 space-y-4"
+      aria-labelledby="feedback-reviews-title"
+      hidden
+    >
+      <div class="flex flex-col gap-3 rounded-2xl border border-teal-500/20 bg-teal-500/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wide text-teal-300" data-feedback-i18n="summaryLabel">
+            التقييم العام
+          </p>
+          <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p id="feedback-average" class="text-2xl font-extrabold text-white">0.0 / 5</p>
+            <p id="feedback-summary-stars" class="text-lg tracking-wide text-amber-300" role="img"></p>
+          </div>
+        </div>
+        <p id="feedback-review-count" class="text-sm text-slate-300" aria-live="polite"></p>
+      </div>
+      <h3 id="feedback-reviews-title" class="text-base font-bold text-white" data-feedback-i18n="reviewsTitle">
+        التعليقات المعتمدة
+      </h3>
+      <div id="feedback-review-list" class="grid gap-3 md:grid-cols-2"></div>
+    </section>
+
     <form id="feedback-form" novalidate>
       <fieldset class="mb-5">
         <legend
@@ -125,7 +149,22 @@
     limitReachedAfterSuccess: string;
     limitReachedButton: string;
     quotaUnavailable: string;
+    summaryLabel: string;
+    reviewsTitle: string;
+    reviewsCount: (count: string) => string;
     ratingOption: (rating: string) => string;
+  };
+  type PublicReview = {
+    id: string;
+    rating: number;
+    comment: string;
+    lang: Language;
+    createdAt: string;
+  };
+  type PublicFeedback = {
+    average: number;
+    count: number;
+    reviews: PublicReview[];
   };
   type FeedbackStatusKey =
     | 'success'
@@ -148,16 +187,19 @@
       commentHint: 'En fazla 1000 karakter.',
       submit: 'Gönder',
       sending: 'Gönderiliyor...',
-      success: 'Geri bildiriminiz için teşekkürler!',
+      success: 'Değerlendirmeniz gönderildi; incelemeden sonra yayınlanacak.',
       ratingRequired: 'Lütfen 1 ile 5 arasında bir puan seçin.',
       commentRequired: 'Lütfen yorumunuzu yazın.',
       commentTooLong: 'Yorumunuz en fazla 1000 karakter olabilir.',
       requestError: 'Gönderim başarısız oldu. Lütfen daha sonra tekrar deneyin.',
       networkError: 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.',
       limitReached: 'Bu cihazdan en fazla iki değerlendirme gönderebilirsiniz.',
-      limitReachedAfterSuccess: 'Teşekkürler! Bu cihaz için iki değerlendirme hakkınızı kullandınız.',
+      limitReachedAfterSuccess: 'Değerlendirmeniz gönderildi ve incelemeden sonra yayınlanacak. Bu cihazın değerlendirme hakkı doldu.',
       limitReachedButton: 'Hak doldu',
       quotaUnavailable: 'Değerlendirme sınırı şu an doğrulanamıyor. Lütfen daha sonra tekrar deneyin.',
+      summaryLabel: 'Genel değerlendirme',
+      reviewsTitle: 'Onaylanan yorumlar',
+      reviewsCount: (count: string) => `${count} onaylı değerlendirme`,
       ratingOption: (rating: string) => `${rating} üzerinden 5 yıldız`,
     },
     en: {
@@ -169,16 +211,19 @@
       commentHint: 'Up to 1000 characters.',
       submit: 'Submit',
       sending: 'Sending...',
-      success: 'Thank you for your feedback!',
+      success: 'Your rating was submitted and will appear after moderation.',
       ratingRequired: 'Please choose a rating from 1 to 5.',
       commentRequired: 'Please enter a comment.',
       commentTooLong: 'Your comment must be 1000 characters or fewer.',
       requestError: 'Could not submit your feedback. Please try again later.',
       networkError: 'Could not connect. Check your internet connection and try again.',
       limitReached: 'This device can submit up to two ratings.',
-      limitReachedAfterSuccess: 'Thank you! This device has used both of its ratings.',
+      limitReachedAfterSuccess: 'Your rating was submitted and will appear after moderation. This device has used both of its ratings.',
       limitReachedButton: 'Limit reached',
       quotaUnavailable: 'The rating limit cannot be verified right now. Please try again later.',
+      summaryLabel: 'Overall rating',
+      reviewsTitle: 'Approved reviews',
+      reviewsCount: (count: string) => `${count} approved ratings`,
       ratingOption: (rating: string) => `${rating} out of 5 stars`,
     },
     ar: {
@@ -190,16 +235,19 @@
       commentHint: 'بحد أقصى 1000 حرف.',
       submit: 'إرسال',
       sending: 'جارٍ الإرسال...',
-      success: 'شكراً لمشاركة تقييمك!',
+      success: 'تم إرسال تقييمك، وسيظهر بعد مراجعته.',
       ratingRequired: 'يرجى اختيار تقييم من 1 إلى 5.',
       commentRequired: 'يرجى كتابة تعليقك.',
       commentTooLong: 'يجب ألا يتجاوز تعليقك 1000 حرف.',
       requestError: 'تعذّر إرسال تقييمك. يرجى المحاولة لاحقاً.',
       networkError: 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.',
       limitReached: 'يمكن لهذا الجهاز إرسال تقييمين كحد أقصى.',
-      limitReachedAfterSuccess: 'شكراً لك! لقد استخدمت التقييمين المتاحين لهذا الجهاز.',
+      limitReachedAfterSuccess: 'تم إرسال تقييمك وسيظهر بعد مراجعته. لقد استنفدت تقييمَي هذا الجهاز.',
       limitReachedButton: 'اكتمل الحد',
       quotaUnavailable: 'تعذّر التحقق من حد التقييمات حالياً. يرجى المحاولة لاحقاً.',
+      summaryLabel: 'التقييم العام',
+      reviewsTitle: 'التعليقات المعتمدة',
+      reviewsCount: (count: string) => `${count} تقييمات معتمدة`,
       ratingOption: (rating: string) => `${rating} من 5 نجوم`,
     },
   } satisfies Record<Language, FeedbackMessages>;
@@ -210,6 +258,11 @@
   const status = document.querySelector<HTMLParagraphElement>('#feedback-status');
   const counter = document.querySelector<HTMLParagraphElement>('#feedback-counter');
   const ratingGroup = document.querySelector<HTMLDivElement>('#feedback-rating-group');
+  const publicReviews = document.querySelector<HTMLElement>('#feedback-public-reviews');
+  const reviewList = document.querySelector<HTMLDivElement>('#feedback-review-list');
+  const averageElement = document.querySelector<HTMLParagraphElement>('#feedback-average');
+  const summaryStars = document.querySelector<HTMLParagraphElement>('#feedback-summary-stars');
+  const reviewCount = document.querySelector<HTMLParagraphElement>('#feedback-review-count');
   const DEVICE_ID_KEY = 'hasantechlab-feedback-device-id';
   const deviceId = getDeviceId();
   const submissionCountKey = `hasantechlab-feedback-count:${deviceId}`;
@@ -217,6 +270,7 @@
   let isSubmitting = false;
   let hoverRating = 0;
   let statusMessageKey: FeedbackStatusKey | null = null;
+  let publicFeedback: PublicFeedback | null = null;
 
   function getDeviceId(): string {
     try {
@@ -289,6 +343,95 @@
     if (status && statusMessageKey) {
       status.textContent = dictionary[statusMessageKey];
     }
+    renderPublicFeedback();
+  }
+
+  function renderPublicFeedback() {
+    if (
+      !publicFeedback
+      || publicFeedback.count < 1
+      || !publicReviews
+      || !reviewList
+      || !averageElement
+      || !summaryStars
+      || !reviewCount
+    ) return;
+
+    const language = getLanguage();
+    const dictionary = messages[language];
+    const direction = language === 'ar' ? 'rtl' : 'ltr';
+    const roundedRating = Math.max(0, Math.min(5, Math.round(publicFeedback.average)));
+    publicReviews.hidden = false;
+    publicReviews.dir = direction;
+    averageElement.textContent = `${new Intl.NumberFormat(language, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(publicFeedback.average)} / 5`;
+    summaryStars.textContent = `${'★'.repeat(roundedRating)}${'☆'.repeat(5 - roundedRating)}`;
+    summaryStars.setAttribute('aria-label', dictionary.ratingOption(String(roundedRating)));
+    reviewCount.textContent = dictionary.reviewsCount(new Intl.NumberFormat(language).format(publicFeedback.count));
+    reviewList.replaceChildren();
+
+    publicFeedback.reviews.forEach((review) => {
+      const card = document.createElement('article');
+      card.className = 'rounded-xl border border-slate-700/80 bg-[#090d16]/70 p-4';
+      card.dir = review.lang === 'ar' ? 'rtl' : 'ltr';
+
+      const stars = document.createElement('p');
+      stars.className = 'mb-2 text-sm tracking-wide text-amber-300';
+      stars.textContent = `${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}`;
+      stars.setAttribute('role', 'img');
+      stars.setAttribute('aria-label', messages[review.lang].ratingOption(String(review.rating)));
+
+      const text = document.createElement('p');
+      text.className = 'whitespace-pre-wrap break-words text-sm leading-6 text-slate-200';
+      text.textContent = review.comment;
+
+      const date = document.createElement('time');
+      const createdAt = new Date(review.createdAt);
+      date.className = 'mt-3 block text-xs text-slate-500';
+      date.dateTime = review.createdAt;
+      date.textContent = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(createdAt);
+
+      card.append(stars, text, date);
+      reviewList.append(card);
+    });
+  }
+
+  async function loadPublicFeedback() {
+    try {
+      const response = await fetch('/api/feedback');
+      if (!response.ok) throw new Error(`Public feedback request failed (HTTP ${response.status}).`);
+      const result = await response.json() as Partial<PublicFeedback>;
+      if (
+        typeof result.average !== 'number'
+        || !Number.isFinite(result.average)
+        || typeof result.count !== 'number'
+        || !Number.isInteger(result.count)
+        || !Array.isArray(result.reviews)
+      ) {
+        throw new Error('Public feedback response has an invalid shape.');
+      }
+      const reviews = result.reviews.filter((review): review is PublicReview => (
+        Boolean(review)
+        && typeof review.id === 'string'
+        && Number.isInteger(review.rating)
+        && review.rating >= 1
+        && review.rating <= 5
+        && typeof review.comment === 'string'
+        && (review.lang === 'tr' || review.lang === 'en' || review.lang === 'ar')
+        && typeof review.createdAt === 'string'
+        && Number.isFinite(Date.parse(review.createdAt))
+      )).slice(0, 6);
+      publicFeedback = {
+        average: result.average,
+        count: result.count,
+        reviews,
+      };
+      renderPublicFeedback();
+    } catch (error) {
+      console.error('[feedback] Could not load public reviews.', error);
+    }
   }
 
   function setStatus(messageKey: FeedbackStatusKey | null) {
@@ -326,6 +469,7 @@
   }
 
   translate(getLanguage());
+  void loadPublicFeedback();
   updateCounter();
   updateRatingStars();
   updateSubmitState();

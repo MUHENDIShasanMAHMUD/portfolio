@@ -1,5 +1,6 @@
 import { env as processEnv } from 'node:process';
 import { createUpstashDeviceQuota } from './device-quota.js';
+import { createFeedbackReview, createFeedbackStore } from './feedback-store.js';
 import { createRateLimiter } from './rate-limit.js';
 
 const MAX_COMMENT_LENGTH = 1000;
@@ -134,7 +135,7 @@ async function readJson(response) {
   }
 }
 
-async function sendTelegram({ fetchImpl, token, chatId, message }) {
+async function sendTelegram({ fetchImpl, token, chatId, message, reviewId }) {
   try {
     const response = await fetchImpl(
       `https://api.telegram.org/bot${token}/sendMessage`,
@@ -145,12 +146,18 @@ async function sendTelegram({ fetchImpl, token, chatId, message }) {
           chat_id: chatId,
           text: message,
           disable_web_page_preview: true,
+          reply_markup: {
+            inline_keyboard: [[
+              { text: '✅ نشر في الموقع', callback_data: `approve:${reviewId}` },
+              { text: '🗑️ حذف', callback_data: `reject:${reviewId}` },
+            ]],
+          },
         }),
         signal: AbortSignal.timeout(8000),
       },
     );
     const payload = await readJson(response);
-    if (!response.ok || payload?.ok === false) {
+    if (!response.ok || payload?.ok !== true) {
       const details = getProviderError(payload);
       console.error('[feedback] Telegram notification failed', {
         status: response.status,
@@ -276,6 +283,7 @@ export async function handleFeedback(
     fetchImpl = globalThis.fetch,
     rateLimiter = feedbackRateLimiter,
     deviceQuota,
+    feedbackStore,
   } = {},
 ) {
   if (request.method !== 'POST') {
@@ -342,9 +350,23 @@ export async function handleFeedback(
     console.warn('[feedback] Telegram notification is not configured; both Telegram variables are required.');
   }
   const gmailConfig = getGmailConfig(env);
-  if (!hasTelegramConfig && !gmailConfig) {
-    console.error('[feedback] No feedback notification provider is configured.');
+  if (!hasTelegramConfig) {
+    console.error('[feedback] Telegram moderation is not configured.');
     return jsonResponse(503, { error: 'feedback_unavailable' });
+  }
+
+  let store = feedbackStore;
+  if (!store) {
+    try {
+      store = createFeedbackStore({
+        url: env.UPSTASH_REDIS_REST_URL,
+        token: env.UPSTASH_REDIS_REST_TOKEN,
+        fetchImpl,
+      });
+    } catch (error) {
+      console.error('[feedback] Feedback storage is unavailable:', cleanText(error?.message, 300));
+      return jsonResponse(503, { error: 'feedback_unavailable' });
+    }
   }
 
   let quota = deviceQuota;
@@ -385,6 +407,23 @@ export async function handleFeedback(
     });
   }
 
+  const review = createFeedbackReview({
+    rating,
+    comment: trimmedComment,
+    lang: payload.language,
+  });
+  try {
+    await store.savePending(review);
+  } catch (error) {
+    console.error('[feedback] Failed to save pending feedback:', cleanText(error?.message, 300));
+    try {
+      await reservation.release();
+    } catch (releaseError) {
+      console.error('[feedback] Failed to release device quota after storage failure:', cleanText(releaseError?.message, 300));
+    }
+    return jsonResponse(503, { error: 'feedback_unavailable' });
+  }
+
   const message = formatNotification(rating, trimmedComment, context);
   const notifications = [];
   if (hasTelegramConfig) {
@@ -393,6 +432,7 @@ export async function handleFeedback(
       token: telegramToken,
       chatId: telegramChatId,
       message,
+      reviewId: review.id,
     }));
   }
   if (gmailConfig) {
@@ -405,7 +445,12 @@ export async function handleFeedback(
   }
 
   const results = await Promise.all(notifications);
-  if (!results.some(Boolean)) {
+  if (!results[0]) {
+    try {
+      await store.reject(review.id);
+    } catch (error) {
+      console.error('[feedback] Failed to remove unnotified pending feedback:', cleanText(error?.message, 300));
+    }
     try {
       await reservation.release();
     } catch (error) {
@@ -419,4 +464,45 @@ export async function handleFeedback(
     used: reservation.used,
     remaining: reservation.remaining,
   });
+}
+
+export async function handleFeedbackGet(
+  request,
+  {
+    env = processEnv,
+    fetchImpl = globalThis.fetch,
+    feedbackStore,
+  } = {},
+) {
+  if (request.method !== 'GET') {
+    return jsonResponse(405, { error: 'method_not_allowed' });
+  }
+
+  let store = feedbackStore;
+  if (!store) {
+    try {
+      store = createFeedbackStore({
+        url: env.UPSTASH_REDIS_REST_URL,
+        token: env.UPSTASH_REDIS_REST_TOKEN,
+        fetchImpl,
+      });
+    } catch (error) {
+      console.error('[feedback] Feedback storage is unavailable:', cleanText(error?.message, 300));
+      return jsonResponse(503, { error: 'feedback_unavailable' });
+    }
+  }
+
+  try {
+    const feedback = await store.getPublicFeedback();
+    return new Response(JSON.stringify(feedback), {
+      status: 200,
+      headers: {
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+    });
+  } catch (error) {
+    console.error('[feedback] Failed to read public feedback:', cleanText(error?.message, 300));
+    return jsonResponse(503, { error: 'feedback_unavailable' });
+  }
 }
