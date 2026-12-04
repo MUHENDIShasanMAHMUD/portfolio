@@ -14,30 +14,6 @@
       Bu sayfayı değerlendirin ve düşüncelerinizi paylaşın.
     </p>
 
-    <section
-      id="feedback-public-reviews"
-      class="mb-8 space-y-4"
-      aria-labelledby="feedback-reviews-title"
-      hidden
-    >
-      <div class="flex flex-col gap-3 rounded-2xl border border-teal-500/20 bg-teal-500/5 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-wide text-teal-300" data-feedback-i18n="summaryLabel">
-            التقييم العام
-          </p>
-          <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p id="feedback-average" class="text-2xl font-extrabold text-white">0.0 / 5</p>
-            <p id="feedback-summary-stars" class="text-lg tracking-wide text-amber-300" role="img"></p>
-          </div>
-        </div>
-        <p id="feedback-review-count" class="text-sm text-slate-300" aria-live="polite"></p>
-      </div>
-      <h3 id="feedback-reviews-title" class="text-base font-bold text-white" data-feedback-i18n="reviewsTitle">
-        التعليقات المعتمدة
-      </h3>
-      <div id="feedback-review-list" class="grid gap-3 md:grid-cols-2"></div>
-    </section>
-
     <form id="feedback-form" novalidate>
       <fieldset class="mb-5">
         <legend
@@ -125,6 +101,30 @@
         dir="ltr"
       ></p>
     </form>
+
+    <section
+      id="feedback-public-reviews"
+      class="mt-8 space-y-4"
+      aria-labelledby="feedback-reviews-title"
+      hidden
+    >
+      <div class="flex flex-col gap-3 rounded-2xl border border-teal-500/20 bg-teal-500/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wide text-teal-300" data-feedback-i18n="summaryLabel">
+            التقييم العام
+          </p>
+          <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p id="feedback-average" class="text-2xl font-extrabold text-white">0.0 / 5</p>
+            <p id="feedback-summary-stars" class="text-lg tracking-wide text-amber-300" role="img"></p>
+          </div>
+        </div>
+        <p id="feedback-review-count" class="text-sm text-slate-300" aria-live="polite"></p>
+      </div>
+      <h3 id="feedback-reviews-title" class="text-base font-bold text-white" data-feedback-i18n="reviewsTitle">
+        التعليقات
+      </h3>
+      <div id="feedback-review-list" class="grid gap-3 md:grid-cols-2"></div>
+    </section>
   </div>
 </section>
 
@@ -193,15 +193,15 @@
       commentTooLong: 'Yorumunuz en fazla 1000 karakter olabilir.',
       requestError: 'Gönderim başarısız oldu. Lütfen daha sonra tekrar deneyin.',
       networkError: 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.',
-      limitReached: 'Bu cihaz için değerlendirme hakkınız doldu. Desteğiniz için teşekkürler.',
-      limitReachedAfterSuccess: 'Değerlendirmeniz gönderildi; incelemeden sonra yayınlanacak. Bu cihaz için değerlendirme hakkınız doldu. Desteğiniz için teşekkürler.',
-      limitReachedButton: 'Limit doldu',
+      limitReached: 'Bu cihaz için değerlendirme sınırına ulaştınız. Katkınız için teşekkür ederiz.',
+      limitReachedAfterSuccess: 'Değerlendirmeniz gönderildi; incelemeden sonra yayınlanacak. Bu cihaz için değerlendirme sınırına ulaştınız. Katkınız için teşekkür ederiz.',
+      limitReachedButton: 'Sınır doldu',
       quotaUnavailable: 'Değerlendirme sınırı şu an doğrulanamıyor. Lütfen daha sonra tekrar deneyin.',
       summaryLabel: 'Genel değerlendirme',
-      reviewsTitle: 'Onaylanan yorumlar',
+      reviewsTitle: 'Yorumlar',
       reviewsCount: (count: number) => {
         const formattedCount = new Intl.NumberFormat('tr').format(count);
-        return count === 1 ? '1 onaylı değerlendirme' : `${formattedCount} onaylı değerlendirme`;
+        return count === 1 ? '1 değerlendirme' : `${formattedCount} değerlendirme`;
       },
       ratingOption: (rating: string) => `${rating} üzerinden 5 yıldız`,
     },
@@ -225,10 +225,10 @@
       limitReachedButton: 'Limit reached',
       quotaUnavailable: 'The rating limit cannot be verified right now. Please try again later.',
       summaryLabel: 'Overall rating',
-      reviewsTitle: 'Approved reviews',
+      reviewsTitle: 'Reviews',
       reviewsCount: (count: number) => {
         const formattedCount = new Intl.NumberFormat('en').format(count);
-        return count === 1 ? '1 approved review' : `${formattedCount} approved reviews`;
+        return count === 1 ? '1 review' : `${formattedCount} reviews`;
       },
       ratingOption: (rating: string) => `${rating} out of 5 stars`,
     },
@@ -247,15 +247,15 @@
       commentTooLong: 'يجب ألا يتجاوز تعليقك 1000 حرف.',
       requestError: 'تعذّر إرسال تقييمك. يرجى المحاولة لاحقاً.',
       networkError: 'تعذّر الاتصال. تحقق من الإنترنت وحاول مجدداً.',
-      limitReached: 'لقد استنفدت الحد المسموح للتقييم من هذا الجهاز. شكراً لمشاركتك.',
-      limitReachedAfterSuccess: 'تم إرسال تقييمك وسيظهر بعد مراجعته. لقد استنفدت الحد المسموح للتقييم من هذا الجهاز. شكراً لمشاركتك.',
+      limitReached: 'تم الوصول إلى الحد المسموح للتقييم من هذا الجهاز. نشكرك على مشاركتك.',
+      limitReachedAfterSuccess: 'تم إرسال تقييمك وسيظهر بعد مراجعته. تم الوصول إلى الحد المسموح للتقييم من هذا الجهاز. نشكرك على مشاركتك.',
       limitReachedButton: 'اكتمل الحد',
       quotaUnavailable: 'تعذّر التحقق من حد التقييمات حالياً. يرجى المحاولة لاحقاً.',
       summaryLabel: 'التقييم العام',
-      reviewsTitle: 'التعليقات المعتمدة',
+      reviewsTitle: 'التعليقات',
       reviewsCount: (count: number) => {
         const formattedCount = new Intl.NumberFormat('ar').format(count);
-        return count === 1 ? 'تقييم معتمد واحد' : `${formattedCount} تقييمات معتمدة`;
+        return count === 1 ? 'تقييم واحد' : `${formattedCount} تقييمات`;
       },
       ratingOption: (rating: string) => `${rating} من 5 نجوم`,
     },
