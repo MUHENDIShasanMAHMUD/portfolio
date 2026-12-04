@@ -174,11 +174,21 @@ test('approval atomically appends, trims, updates statistics, and deletes pendin
 
 test('public feedback calculates the average and exposes only safe review fields', async () => {
   const redisCalls = [];
-  const unsafeStoredReview = JSON.stringify({
+  const storedReviews = Array.from({ length: 10 }, (_, index) => ({
     ...review,
+    id: `review-${index}`,
+    rating: 5,
+    comment: `Review ${index}`,
     ip: '203.0.113.1',
     userAgent: 'private browser',
-  });
+  }));
+  const publicReviews = storedReviews.map(({ id, rating, comment, lang, createdAt }) => ({
+    id,
+    rating,
+    comment,
+    lang,
+    createdAt,
+  }));
   const store = createFeedbackStore({
     url: 'https://example.upstash.io',
     token: 'test-upstash-token',
@@ -186,13 +196,13 @@ test('public feedback calculates the average and exposes only safe review fields
       const command = JSON.parse(options.body);
       redisCalls.push(command);
       if (command[0] === 'HGET' && command[2] === 'count') {
-        return Response.json({ result: '4' });
+        return Response.json({ result: '10' });
       }
       if (command[0] === 'HGET' && command[2] === 'sum') {
-        return Response.json({ result: '19' });
+        return Response.json({ result: '50' });
       }
       if (command[0] === 'LRANGE') {
-        return Response.json({ result: [unsafeStoredReview] });
+        return Response.json({ result: storedReviews.map((stored) => JSON.stringify(stored)) });
       }
       throw new Error(`Unexpected Redis command: ${command[0]}`);
     },
@@ -208,11 +218,11 @@ test('public feedback calculates the average and exposes only safe review fields
     'public, s-maxage=60, stale-while-revalidate=300',
   );
   assert.deepEqual(await response.json(), {
-    average: 4.8,
-    count: 4,
-    reviews: [review],
+    average: 5,
+    count: 10,
+    reviews: publicReviews,
   });
   assert.deepEqual(redisCalls.find((command) => command[0] === 'LRANGE'), [
-    'LRANGE', 'feedback:approved', '0', '5',
+    'LRANGE', 'feedback:approved', '0', '19',
   ]);
 });

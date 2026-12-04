@@ -38,7 +38,7 @@ function createTestFeedbackStore() {
       return {
         average: approved.length ? Number((sum / approved.length).toFixed(1)) : 0,
         count: approved.length,
-        reviews: approved.slice(0, 6),
+        reviews: approved.slice(0, 20),
       };
     },
   };

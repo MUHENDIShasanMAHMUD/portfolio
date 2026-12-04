@@ -102,7 +102,7 @@ export function createFeedbackStore({
       const [countValue, sumValue, entries] = await Promise.all([
         execute('HGET', 'feedback:stats', 'count'),
         execute('HGET', 'feedback:stats', 'sum'),
-        execute('LRANGE', 'feedback:approved', '0', '5'),
+        execute('LRANGE', 'feedback:approved', '0', '19'),
       ]);
       const count = Number(countValue) || 0;
       const sum = Number(sumValue) || 0;

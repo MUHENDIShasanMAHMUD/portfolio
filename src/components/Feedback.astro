@@ -131,6 +131,23 @@
         التعليقات
       </h3>
       <div id="feedback-review-list" class="grid gap-3 md:grid-cols-2"></div>
+      <p
+        id="feedback-latest-reviews-note"
+        class="text-xs text-slate-500"
+        data-feedback-i18n="latestReviewsNote"
+        hidden
+      >
+        يُحتفظ بأحدث 20 تقييماً فقط وتُعرض.
+      </p>
+      <button
+        id="feedback-load-more"
+        type="button"
+        class="rounded-lg border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-teal-500 hover:text-teal-300"
+        data-feedback-i18n="loadMoreReviews"
+        hidden
+      >
+        عرض المزيد
+      </button>
     </section>
   </div>
 </section>
@@ -160,6 +177,8 @@
     summaryLabel: string;
     reviewsTitle: string;
     reviewsCount: (count: number) => string;
+    loadMoreReviews: string;
+    latestReviewsNote: string;
     ratingOption: (rating: string) => string;
   };
   type PublicReview = {
@@ -212,6 +231,8 @@
         const formattedCount = new Intl.NumberFormat('tr').format(count);
         return count === 1 ? '1 değerlendirme' : `${formattedCount} değerlendirme`;
       },
+      loadMoreReviews: 'Daha fazla göster',
+      latestReviewsNote: 'Yalnızca en yeni 20 değerlendirme gösterilir.',
       ratingOption: (rating: string) => `${rating} üzerinden 5 yıldız`,
     },
     en: {
@@ -240,6 +261,8 @@
         const formattedCount = new Intl.NumberFormat('en').format(count);
         return count === 1 ? '1 review' : `${formattedCount} reviews`;
       },
+      loadMoreReviews: 'Show more',
+      latestReviewsNote: 'Only the 20 most recent reviews are displayed.',
       ratingOption: (rating: string) => `${rating} out of 5 stars`,
     },
     ar: {
@@ -268,6 +291,8 @@
         const formattedCount = new Intl.NumberFormat('ar').format(count);
         return count === 1 ? 'تقييم واحد' : `${formattedCount} تقييمات`;
       },
+      loadMoreReviews: 'عرض المزيد',
+      latestReviewsNote: 'يُحتفظ بأحدث 20 تقييماً فقط وتُعرض.',
       ratingOption: (rating: string) => `${rating} من 5 نجوم`,
     },
   } satisfies Record<Language, FeedbackMessages>;
@@ -283,6 +308,9 @@
   const averageElement = document.querySelector<HTMLParagraphElement>('#feedback-average');
   const summaryStars = document.querySelector<HTMLParagraphElement>('#feedback-summary-stars');
   const reviewCount = document.querySelector<HTMLParagraphElement>('#feedback-review-count');
+  const loadMoreButton = document.querySelector<HTMLButtonElement>('#feedback-load-more');
+  const latestReviewsNote = document.querySelector<HTMLParagraphElement>('#feedback-latest-reviews-note');
+  const REVIEW_PAGE_SIZE = 6;
   const DEVICE_ID_KEY = 'hasantechlab-feedback-device-id';
   const deviceId = getDeviceId();
   const submissionCountKey = `hasantechlab-feedback-count:${deviceId}`;
@@ -291,6 +319,7 @@
   let hoverRating = 0;
   let statusMessageKey: FeedbackStatusKey | null = null;
   let publicFeedback: PublicFeedback | null = null;
+  let displayedReviewCount = REVIEW_PAGE_SIZE;
   let isQuotaReady = false;
   let serverQuotaReached = false;
 
@@ -404,7 +433,7 @@
     reviewCount.textContent = dictionary.reviewsCount(publicFeedback.count);
     reviewList.replaceChildren();
 
-    publicFeedback.reviews.forEach((review) => {
+    publicFeedback.reviews.slice(0, displayedReviewCount).forEach((review) => {
       const card = document.createElement('article');
       card.className = 'rounded-xl border border-slate-700/80 bg-[#090d16]/70 p-4';
       card.dir = review.lang === 'ar' ? 'rtl' : 'ltr';
@@ -439,6 +468,13 @@
       card.append(stars, text, date);
       reviewList.append(card);
     });
+    if (loadMoreButton) {
+      loadMoreButton.hidden = displayedReviewCount >= publicFeedback.reviews.length;
+    }
+    if (latestReviewsNote) {
+      latestReviewsNote.hidden = publicFeedback.count <= publicFeedback.reviews.length
+        || publicFeedback.reviews.length < 20;
+    }
   }
 
   async function loadDeviceQuotaStatus() {
@@ -475,7 +511,7 @@
 
   async function loadPublicFeedback() {
     try {
-      const response = await fetch('/api/feedback');
+      const response = await fetch('/api/feedback?revision=2');
       if (!response.ok) throw new Error(`Public feedback request failed (HTTP ${response.status}).`);
       const result = await response.json() as Partial<PublicFeedback>;
       if (
@@ -497,12 +533,13 @@
         && (review.lang === 'tr' || review.lang === 'en' || review.lang === 'ar')
         && typeof review.createdAt === 'string'
         && Number.isFinite(Date.parse(review.createdAt))
-      )).slice(0, 6);
+      )).slice(0, 20);
       publicFeedback = {
         average: result.average,
         count: result.count,
         reviews,
       };
+      displayedReviewCount = REVIEW_PAGE_SIZE;
       renderPublicFeedback();
     } catch (error) {
       console.error('[feedback] Could not load public reviews.', error);
@@ -560,6 +597,10 @@
   ratingGroup?.addEventListener('mouseleave', () => {
     hoverRating = 0;
     updateRatingStars();
+  });
+  loadMoreButton?.addEventListener('click', () => {
+    displayedReviewCount += REVIEW_PAGE_SIZE;
+    renderPublicFeedback();
   });
   window.addEventListener('languagechange', (event) => {
     const language = (event as CustomEvent<string>).detail;
