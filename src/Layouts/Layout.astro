@@ -2,25 +2,37 @@
 import '../styles/global.css';
 
 interface Props {
-  title: string;
-  description?: string;
+  metadata: Record<'tr' | 'en' | 'ar', { title: string; description: string }>;
+  initialLanguage?: 'tr' | 'en' | 'ar';
 }
 
-const {
-  title,
-  description = 'Hasan Mahmud — Mekatronik ve Gömülü Sistemler Mühendisi.',
-} = Astro.props;
+const { metadata, initialLanguage = 'tr' } = Astro.props;
+const initialMetadata = metadata[initialLanguage];
+const initialDirection = initialLanguage === 'ar' ? 'rtl' : 'ltr';
+const canonicalPath = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.url.pathname}/`;
+const canonicalUrl = new URL(canonicalPath, Astro.site ?? Astro.url);
 const currentYear = new Date().getFullYear();
 ---
 
 <!doctype html>
-<html lang="tr" id="html-root" dir="ltr" class="dark scroll-smooth">
+<html lang={initialLanguage} id="html-root" dir={initialDirection} class="dark scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content={description} />
+    <meta
+      name="description"
+      content={initialMetadata.description}
+      data-meta-description-tr={metadata.tr.description}
+      data-meta-description-en={metadata.en.description}
+      data-meta-description-ar={metadata.ar.description}
+    />
     <meta name="theme-color" content="#0b0f19" />
-    <title>{title}</title>
+    <link rel="canonical" href={canonicalUrl.href} />
+    <title
+      data-meta-title-tr={metadata.tr.title}
+      data-meta-title-en={metadata.en.title}
+      data-meta-title-ar={metadata.ar.title}
+    >{initialMetadata.title}</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -262,6 +274,14 @@ const currentYear = new Date().getFullYear();
         root.setAttribute('dir', isAr ? 'rtl' : 'ltr');
         root.setAttribute('lang', lang);
 
+        const pageTitle = document.querySelector('title');
+        const localizedTitle = pageTitle?.getAttribute(`data-meta-title-${lang}`);
+        if (localizedTitle) document.title = localizedTitle;
+
+        const description = document.querySelector('meta[name="description"]');
+        const localizedDescription = description?.getAttribute(`data-meta-description-${lang}`);
+        if (localizedDescription) description.setAttribute('content', localizedDescription);
+
         [btnTr, btnEn, btnAr].forEach((b) => {
           if (b) b.className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer';
         });
@@ -317,9 +337,9 @@ const currentYear = new Date().getFullYear();
 
       // Initialization
       document.addEventListener('DOMContentLoaded', () => {
-        let savedLang = 'tr';
+        let savedLang = root.getAttribute('lang') || 'tr';
         const queryLang = new URLSearchParams(window.location.search).get('lang');
-        try { savedLang = queryLang || localStorage.getItem('hm-lang') || 'tr'; } catch (e) { savedLang = queryLang || 'tr'; }
+        try { savedLang = queryLang || localStorage.getItem('hm-lang') || savedLang; } catch (e) { savedLang = queryLang || savedLang; }
         setLang(['tr', 'en', 'ar'].includes(savedLang) ? savedLang : 'tr');
 
         if (window.location.pathname === '/' || window.location.pathname === '') {

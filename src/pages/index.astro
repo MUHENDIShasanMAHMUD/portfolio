@@ -1,9 +1,24 @@
 ---
 import Layout from '../Layouts/Layout.astro';
 import Feedback from '../components/Feedback.astro';
+
+const pageMetadata = {
+  tr: {
+    title: 'Hasan Mahmud — Mekatronik ve Gömülü Sistemler Mühendisi',
+    description: 'Mekatronik ve gömülü sistemler mühendisi Hasan Mahmud’un portföyü: STM32 ve ESP32 projeleri, teknik makaleler ve wire.io telemetri stüdyosu.'
+  },
+  en: {
+    title: 'Hasan Mahmud — Mechatronics & Embedded Systems Engineer',
+    description: 'Portfolio of Hasan Mahmud, a mechatronics and embedded systems engineer, featuring STM32 and ESP32 projects, technical articles, and the wire.io telemetry studio.'
+  },
+  ar: {
+    title: 'حسن محمود — مهندس ميكاترونكس وأنظمة مدمجة',
+    description: 'محفظة حسن محمود، مهندس الميكاترونكس والأنظمة المدمجة، وتضم مشاريع STM32 وESP32 ومقالات تقنية واستوديو wire.io للقياس عن بُعد.'
+  }
+};
 ---
 
-<Layout title="Hasan Mahmud — Mechatronics & Embedded Systems Engineer">
+<Layout metadata={pageMetadata}>
 
   <!-- ================= TAB 1: HOME ================= -->
   <section id="tab-home" class="tab-content">

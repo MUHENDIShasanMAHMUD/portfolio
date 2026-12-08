@@ -1,5 +1,21 @@
 ---
 import '../styles/global.css';
+
+const pageMetadata = {
+  tr: {
+    title: 'ESP32-S3 DevKitC-1 İnteraktif Donanım Rehberi | Hasan TechLab',
+    description: 'ESP32-S3 DevKitC-1 kartını GPIO pinleri, çevre birimleri, bağlantı şemaları, örnek kodlar ve mühendislik notlarıyla etkileşimli olarak keşfedin.'
+  },
+  en: {
+    title: 'ESP32-S3 DevKitC-1 Interactive Hardware Explorer | Hasan TechLab',
+    description: 'Explore the ESP32-S3 DevKitC-1 interactively with GPIO details, peripherals, wiring diagrams, code examples, and engineering notes.'
+  },
+  ar: {
+    title: 'مستكشف لوحة ESP32-S3 DevKitC-1 التفاعلي | Hasan TechLab',
+    description: 'استكشف لوحة ESP32-S3 DevKitC-1 تفاعلياً مع تفاصيل GPIO والوظائف ومخططات التوصيل وأمثلة الأكواد والملاحظات الهندسية.'
+  }
+};
+const canonicalUrl = new URL('/esp32-s3/', Astro.site ?? Astro.url);
 ---
 
 <!DOCTYPE html>
@@ -7,7 +23,19 @@ import '../styles/global.css';
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP32-S3 DevKitC-1 — Interactive Hardware Explorer | Hasan TechLab</title>
+  <meta
+    name="description"
+    content={pageMetadata.tr.description}
+    data-meta-description-tr={pageMetadata.tr.description}
+    data-meta-description-en={pageMetadata.en.description}
+    data-meta-description-ar={pageMetadata.ar.description}
+  />
+  <link rel="canonical" href={canonicalUrl.href} />
+  <title
+    data-meta-title-tr={pageMetadata.tr.title}
+    data-meta-title-en={pageMetadata.en.title}
+    data-meta-title-ar={pageMetadata.ar.title}
+  >{pageMetadata.tr.title}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -249,7 +277,7 @@ import '../styles/global.css';
           <span class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono-code font-bold rounded bg-slate-900 border border-slate-700 text-slate-300">N16R8</span>
         </div>
         <h1 id="ui-header-title" class="text-sm sm:text-base font-extrabold text-white leading-tight">
-          مستكشف لوحة ESP32-S3 DevKitC-1 التفاعلي
+          ESP32-S3 DevKitC-1 İnteraktif Donanım Rehberi
         </h1>
       </div>
     </div>
@@ -1498,6 +1526,12 @@ import '../styles/global.css';
 
       document.documentElement.lang = lang;
       document.documentElement.dir = t.dir;
+      const pageTitle = document.querySelector('title');
+      const localizedTitle = pageTitle?.getAttribute(`data-meta-title-${lang}`);
+      if (localizedTitle) document.title = localizedTitle;
+      const description = document.querySelector('meta[name="description"]');
+      const localizedDescription = description?.getAttribute(`data-meta-description-${lang}`);
+      if (localizedDescription) description.setAttribute('content', localizedDescription);
       try {
         localStorage.setItem('hm-lang', lang);
       } catch (error) {

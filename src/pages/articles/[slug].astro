@@ -26,6 +26,20 @@ const dateFormat: Intl.DateTimeFormatOptions = {
   month: 'long',
   day: 'numeric'
 };
+const articleMetadata = {
+  tr: {
+    title: `${turkishArticle.title} | Hasan Mahmud`,
+    description: turkishArticle.description
+  },
+  en: {
+    title: `${englishArticle.title} | Hasan Mahmud`,
+    description: englishArticle.description
+  },
+  ar: {
+    title: `${article.data.title} | حسن محمود`,
+    description: article.data.description
+  }
+};
 const formattedDates = {
   ar: article.data.date.toLocaleDateString('ar-EG', dateFormat),
   tr: article.data.date.toLocaleDateString('tr-TR', dateFormat),
@@ -33,7 +47,7 @@ const formattedDates = {
 };
 ---
 
-<Layout title={article.data.title} description={article.data.description}>
+<Layout metadata={articleMetadata} initialLanguage={articleLanguage}>
   <article class="article-page" dir={initialDirection} lang={initialLanguage} data-article-page>
     <header class="article-page-header">
       <a
@@ -146,8 +160,6 @@ const formattedDates = {
     articlePage.querySelectorAll('[data-date-tr][data-date-en][data-date-ar]').forEach((element) => {
       element.textContent = element.getAttribute(`data-date-${language}`);
     });
-    const articleTitle = articlePage.querySelector('h1');
-    if (articleTitle) document.title = `${articleTitle.textContent} — Hasan Mahmud`;
   };
 
   try {

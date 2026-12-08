@@ -9,7 +9,11 @@ import vercel from '@astrojs/vercel';
 export default defineConfig({
   site: 'https://hasantechlab.com',
   adapter: vercel(),
-  integrations: [sitemap()],
+  integrations: [
+    sitemap({
+      filter: (page) => page !== 'https://hasantechlab.com/sitemap.xml'
+    })
+  ],
   vite: {
     plugins: [tailwindcss()]
   }
